@@ -162,3 +162,6 @@ bisai/
 # local tool state
 .slidep/
 .playwright-mcp/
+
+# 宣传片构建产物
+promo/build/
