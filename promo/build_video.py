@@ -223,7 +223,7 @@ def draw_terminal(base: Image.Image, title: str, lines: list[str], revealed: flo
 
 # ── 通用字卡 / 排版 ────────────────────────────────────────────
 
-def fade_alpha(t: float, dur: float, fin: float = 0.45, fout: float = 0.45) -> float:
+def fade_alpha(t: float, dur: float, fin: float = 0.3, fout: float = 0.3) -> float:
     return min(1.0, t / fin, (dur - t) / fout)
 
 
@@ -336,7 +336,7 @@ def v_hook(base, t, dur, rng):
     apply_fade(base, a)
     lines = ["会议结束了。", "", "然后呢？"]
     total = sum(len(l) for l in lines)
-    budget = int(total * min(1.0, t / (dur * 0.55)))
+    budget = int(total * min(1.0, t / (dur * 0.4)))
     y = 380
     for ln in lines:
         if budget <= 0:
@@ -348,8 +348,8 @@ def v_hook(base, t, dur, rng):
         w = text_w(show, 88, True)
         draw_text(d, ((W - text_w(ln, 88, True)) / 2, y), show, 88, col, hei=True)
         y += 150
-    if t > dur * 0.62:
-        k = ease((t - dur * 0.62) / (dur * 0.3))
+    if t > dur * 0.5:
+        k = ease((t - dur * 0.5) / (dur * 0.28))
         center_text(base, int(700 + 20 * (1 - k)), "—— 大多数决策，死在散会的那一刻", 40, (146, 158, 174))
 
 
@@ -361,7 +361,7 @@ def v_era(base, t, dur, rng):
     y = 300
     d = ImageDraw.Draw(base)
     for era, sysname, hot in rows:
-        k = ease((t - 0.3 - rows.index((era, sysname, hot)) * 0.35) / 0.5)
+        k = ease((t - 0.25 - rows.index((era, sysname, hot)) * 0.26) / 0.42)
         if k <= 0:
             y += 120
             continue
@@ -394,8 +394,8 @@ def v_logo(base, t, dur, rng):
 def v_ironlaw(base, t, dur, rng):
     apply_fade(base, fade_alpha(t, dur))
     big_title(base, 240, "一 条 铁 律", 54, INK, accent=TEAL)
-    k1 = ease((t - 0.6) / 0.6)
-    k2 = ease((t - 1.2) / 0.6)
+    k1 = ease((t - 0.45) / 0.45)
+    k2 = ease((t - 0.9) / 0.45)
     if k1 > 0:
         card(base, (330, 380, 930, 640), "LLM · 大模型", "只做提取：周报 · 纪要 · 邮件 → 结构化决策", CYAN, k1, scale=0.94 + 0.06 * k1)
     if k2 > 0:
@@ -409,7 +409,7 @@ def v_terminal(path: Path, cmd: str, title: str, size: int = 26, max_lines: int 
     lines = ["$ " + cmd] + load_terminal_text(path, max_lines, drop_empty, cut_at)
     def fn(base, t, dur, rng):
         apply_fade(base, fade_alpha(t, dur))
-        typ = min(1.0, t / (dur * 0.68))
+        typ = min(1.0, t / (dur * 0.52))
         k = ease(min(1.0, t / 0.5))
         layer = base.copy()
         draw_terminal(layer, title, lines, typ, size=size)
@@ -426,7 +426,7 @@ def v_org_cards(base, t, dur, rng):
              ("动力电池企业", "汽车 · 4 专业岗位", AMBER), ("互联网医疗平台", "互联网 · 4 专业岗位", PURPLE)]
     pos = [(350, 330), (1010, 330), (350, 600), (1010, 600)]
     for i, ((name, sub, col), (x, y)) in enumerate(zip(archs, pos)):
-        k = ease((t - 0.4 - i * 0.4) / 0.55)
+        k = ease((t - 0.3 - i * 0.3) / 0.45)
         if k > 0:
             card(base, (x, y, x + 560, y + 210), name, sub, col, k, scale=0.92 + 0.08 * k)
     if t > dur * 0.62:
@@ -447,7 +447,7 @@ def v_architecture(base, t, dur, rng):
     y = 300
     d = ImageDraw.Draw(base)
     for i, (title, sub, col) in enumerate(stages):
-        k = ease((t - 0.35 - i * 0.55) / 0.55)
+        k = ease((t - 0.28 - i * 0.42) / 0.45)
         if k <= 0:
             y += 165
             continue
@@ -457,7 +457,7 @@ def v_architecture(base, t, dur, rng):
         draw_text(d, (x0 + 34, y + 18), title, 38, col, hei=True)
         draw_text(d, (x0 + 34, y + 72), sub, 27, (150, 162, 178))
         if i < 3 and k >= 0.9:
-            kk = ease((t - 0.35 - (i + 1) * 0.55 + 0.35) / 0.3)
+            kk = ease((t - 0.28 - (i + 1) * 0.42 + 0.28) / 0.25)
             if kk > 0:
                 ay = y + 120
                 d.line([(960, ay), (960, ay + 30)], fill=col, width=3)
@@ -474,7 +474,7 @@ def v_vision(base, t, dur, rng):
              ("当决策成为被治理的对象，", TEAL), ("组织第一次拥有了自己的决策记忆。", TEAL)]
     y = 330
     for i, (ln, col) in enumerate(lines):
-        a = max(0.0, ease((t - 0.3 - i * 0.42) / 0.5))
+        a = max(0.0, ease((t - 0.25 - i * 0.32) / 0.42))
         if a <= 0:
             y += 96
             continue
@@ -500,20 +500,49 @@ def v_outro(base, t, dur, rng):
 
 # ── 音频：TTS + 垫乐 ──────────────────────────────────────────
 
+VOICE = "zh-CN-YunxiNeural"
+VOICE_RATE = "-8%"
+
+
+def _tts_edge(text: str, wav: Path) -> None:
+    import asyncio
+
+    import edge_tts
+
+    async def run():
+        c = edge_tts.Communicate(text, VOICE, rate=VOICE_RATE)
+        await c.save(str(wav.with_suffix(".mp3")))
+
+    asyncio.run(run())
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(wav.with_suffix(".mp3")),
+                    "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(wav)], check=True)
+    wav.with_suffix(".mp3").unlink()
+
+
+def _tts_say(text: str, wav: Path) -> None:
+    tmp = AUDIO / f"tmp_{wav.stem}.aiff"
+    subprocess.run(["say", "-v", "Tingting", "-r", "165", "-o", str(tmp), text], check=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp),
+                    "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(wav)], check=True)
+    tmp.unlink()
+
+
 def synth_tts(force: bool = False) -> list[Path]:
     AUDIO.mkdir(parents=True, exist_ok=True)
+    try:
+        import edge_tts  # noqa: F401
+        engine = "edge"
+    except ImportError:
+        engine = "say"
     outs = []
     for sid, text, _ in SEGMENTS:
         wav = AUDIO / f"seg_{sid}.wav"
         if wav.exists() and not force:
             outs.append(wav)
             continue
-        tmp = AUDIO / f"tmp_{sid}.aiff"
-        subprocess.run(["say", "-v", "Tingting", "-r", "150", "-o", str(tmp), text], check=True)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(tmp),
-                        "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(wav)], check=True)
-        tmp.unlink()
+        (_tts_edge if engine == "edge" else _tts_say)(text, wav)
         outs.append(wav)
+    print(f"TTS engine: {engine} ({VOICE if engine == 'edge' else 'Tingting'})")
     return outs
 
 
@@ -540,7 +569,7 @@ def synth_bgm(total: float) -> np.ndarray:
         [65.41, 130.81, 196.0, 261.63],   # C
         [98.0, 196.0, 246.94, 293.66],    # G
     ]
-    seg_len, xf = 8.0, 2.0
+    seg_len, xf = 5.5, 1.4
     out = np.zeros(n, dtype=np.float32)
     idx = 0
     start = 0.0
@@ -555,7 +584,7 @@ def synth_bgm(total: float) -> np.ndarray:
             piece += 0.32 * np.sin(2 * np.pi * f0 * seg_t)
             piece += 0.18 * np.sin(2 * np.pi * f0 * 1.003 * seg_t + 0.7)
         # 每 2s 一次柔和拨音（八度）
-        pluck_t = seg_t % 2.0
+        pluck_t = seg_t % 1.15
         pluck = np.exp(-pluck_t * 3.2) * np.sin(2 * np.pi * chord[2] * 2 * seg_t) * 0.10
         out[s0:s1] += ((piece * 0.24 + pluck) * env).astype(np.float32)
         start += seg_len
@@ -563,7 +592,7 @@ def synth_bgm(total: float) -> np.ndarray:
     fade = int(3.0 * sr)
     out[:fade] *= np.linspace(0, 1, fade)
     out[-fade:] *= np.linspace(1, 0, fade)
-    return out * 0.16
+    return out * 0.19
 
 
 def build_mix(scene_starts: list[float], seg_durs: list[float]) -> Path:
@@ -607,7 +636,7 @@ TERMINAL_SCENES = {
 
 def scene_table(seg_durs: list[float]):
     """每段时长 = 旁白 + 头尾呼吸；返回 (durs, starts)。"""
-    pads = [2.2, 1.4, 1.6, 1.6, 1.4, 1.4, 2.0, 1.4, 1.4, 2.2, 2.8]
+    pads = [2.3, 1.3, 1.5, 1.5, 1.3, 1.3, 2.4, 1.3, 1.3, 2.1, 3.0]
     durs = [d + p for d, p in zip(seg_durs, pads)]
     starts = [sum(durs[:i]) for i in range(len(durs))]
     return durs, starts
@@ -660,7 +689,7 @@ def render_frame(t: float, scene_starts: list[float], scene_durs: list[float], c
     # 字幕
     for cs, ce, ctext in caps_plans[idx]:
         if cs <= t < ce:
-            a = min(1.0, (t - cs) / 0.3, (ce - t) / 0.3)
+            a = min(1.0, (t - cs) / 0.22, (ce - t) / 0.22)
             draw_caption(base, ctext, max(0.0, a))
             break
 
