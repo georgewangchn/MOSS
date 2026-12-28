@@ -1,0 +1,54 @@
+{
+  "issues": [
+    {
+      "title": "旧系统接口不稳定导致迁移脚本偶发超时",
+      "description": "旧系统接口不稳定，迁移脚本偶发超时，可能拖累双轨验证进度",
+      "severity": "HIGH"
+    },
+    {
+      "title": "报表模块开发阻塞待接口文档",
+      "description": "报表模块开发当前处于阻塞状态，等待原厂接口文档",
+      "severity": "HIGH"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "数据迁移脚本开发与单元测试",
+      "raw_statement": "李工负责数据迁移脚本开发与单元测试"
+    },
+    {
+      "title": "双轨验证方案设计",
+      "raw_statement": "王工负责双轨验证方案设计"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "数据迁移脚本开发与单元测试",
+      "owner": "李工",
+      "owner_role": null,
+      "domain": "研发",
+      "department": "研发中心",
+      "dependency": null,
+      "deadline": "2026-12-15",
+      "raw_statement": "李工负责数据迁移脚本开发与单元测试，12月15日前完成"
+    },
+    {
+      "decision_title": "双轨验证方案设计",
+      "owner": "王工",
+      "owner_role": null,
+      "domain": "研发",
+      "department": "研发中心",
+      "dependency": null,
+      "deadline": "2026-12-30",
+      "raw_statement": "王工负责双轨验证方案设计，12月30日前完成"
+    }
+  ],
+  "updates": [
+    {
+      "decision_id": "",
+      "content": "里程碑1 数据迁移脚本开发：进度70%",
+      "progress": 70
+    }
+  ],
+  "risks": []
+}

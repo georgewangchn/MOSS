@@ -1,0 +1,48 @@
+{
+  "issues": [
+    {
+      "title": "存量文档版本混乱需清洗规则",
+      "description": "存量文档版本混乱，需制定清洗规则",
+      "severity": "MEDIUM"
+    },
+    {
+      "title": "需要专职内容编辑一名",
+      "description": "需要专职内容编辑一名，负责持续运营",
+      "severity": "LOW"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "首批知识库内容结构化导入",
+      "raw_statement": "内容运营陈经理负责首批知识库内容导入"
+    },
+    {
+      "title": "知识平台全文检索功能上线",
+      "raw_statement": "刘工负责全文检索功能开发"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "首批知识库内容结构化导入",
+      "owner": "陈经理",
+      "owner_role": null,
+      "domain": "战略",
+      "department": "运营中心",
+      "dependency": null,
+      "deadline": "2026-12-12",
+      "raw_statement": "内容运营陈经理负责首批知识库内容导入，12月12日前完成三大知识域的结构化导入"
+    },
+    {
+      "decision_title": "知识平台全文检索功能上线",
+      "owner": "刘工",
+      "owner_role": null,
+      "domain": "信息技术",
+      "department": "研发中心",
+      "dependency": null,
+      "deadline": "2026-12-18",
+      "raw_statement": "刘工负责全文检索功能开发，12月18日前上线"
+    }
+  ],
+  "updates": [],
+  "risks": []
+}

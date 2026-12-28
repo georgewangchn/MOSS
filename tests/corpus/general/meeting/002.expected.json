@@ -1,0 +1,17 @@
+{
+  "issues": [
+    {"title": "热失控防护方案投资规模评估", "description": "热失控防护方案的投资规模是否可以压缩，缺乏充分论证，需立项补充评估", "severity": "MEDIUM"}
+  ],
+  "decisions": [
+    {"title": "全厂设备安全隐患排查整改", "raw_statement": "会议决定开展全厂设备安全隐患排查"},
+    {"title": "安全培训学时不达标班组暂停上岗并补训", "raw_statement": "安全培训学时不达标的班组暂停上岗资格，组织补训"},
+    {"title": "修订危化品仓储管理制度", "raw_statement": "决定修订危化品仓储管理制度"}
+  ],
+  "assignments": [
+    {"decision_title": "全厂设备安全隐患排查整改", "owner": "生产负责人", "owner_role": "生产负责人", "domain": "生产", "department": null, "dependency": null, "deadline": "2026-12-20", "raw_statement": "生产负责人负责，2026年12月20日前完成整改闭环"},
+    {"decision_title": "安全培训学时不达标班组暂停上岗并补训", "owner": "安全总监", "owner_role": "电池安全负责人", "domain": "安全", "department": null, "dependency": null, "deadline": "2026-12-10", "raw_statement": "由安全总监负责组织补训，12月10日前完成"},
+    {"decision_title": "修订危化品仓储管理制度", "owner": "首席运营官", "owner_role": "首席运营官", "domain": "安全", "department": null, "dependency": null, "deadline": "2027-02-28", "raw_statement": "首席运营官牵头，2027年2月28日前发布新版"}
+  ],
+  "updates": [],
+  "risks": []
+}

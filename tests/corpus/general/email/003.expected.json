@@ -1,0 +1,37 @@
+{
+  "issues": [],
+  "decisions": [
+    {
+      "title": "客户A包装破损投诉根因分析与纠正措施报告",
+      "raw_statement": "提交根因分析与纠正措施报告"
+    },
+    {
+      "title": "客户A沟通口径准备",
+      "raw_statement": "商务侧同步准备客户沟通口径"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "客户A包装破损投诉根因分析与纠正措施报告",
+      "owner": "客户质量负责人",
+      "owner_role": null,
+      "domain": "质量",
+      "department": null,
+      "dependency": null,
+      "deadline": "2026-12-10",
+      "raw_statement": "请客户质量负责人在3天内（12月10日前）提交根因分析与纠正措施报告"
+    },
+    {
+      "decision_title": "客户A沟通口径准备",
+      "owner": "首席营销官",
+      "owner_role": "首席营销官",
+      "domain": "市场营销",
+      "department": null,
+      "dependency": null,
+      "deadline": null,
+      "raw_statement": "商务侧同步准备客户沟通口径，由首席营销官审定"
+    }
+  ],
+  "updates": [],
+  "risks": []
+}

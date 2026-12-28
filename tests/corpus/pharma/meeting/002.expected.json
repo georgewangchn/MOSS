@@ -1,0 +1,57 @@
+{
+  "issues": [
+    {
+      "title": "申报策略调整为直接申报上市的可行性",
+      "description": "申报策略是否调整为直接申报上市，是否应该调整尚未论证，需要进一步调研",
+      "severity": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "递交仿制药ANDA申报",
+      "raw_statement": "会议决定递交仿制药ANDA申报"
+    },
+    {
+      "title": "完成原料药DMF登记资料准备",
+      "raw_statement": "决定完成原料药DMF登记"
+    },
+    {
+      "title": "补充六个月稳定性数据汇总",
+      "raw_statement": "会议决定补充六个月稳定性数据"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "递交仿制药ANDA申报",
+      "owner": "注册总监",
+      "owner_role": "注册事务负责人",
+      "domain": "注册事务",
+      "department": null,
+      "dependency": null,
+      "deadline": "2027-03-31",
+      "raw_statement": "注册事务负责人物头（注册总监），2027年3月31日前完成递交"
+    },
+    {
+      "decision_title": "完成原料药DMF登记资料准备",
+      "owner": "药物研发负责人",
+      "owner_role": "药物研发负责人",
+      "domain": "研发",
+      "department": null,
+      "dependency": null,
+      "deadline": "2026-12-20",
+      "raw_statement": "药物研发负责人负责，12月20日前完成资料准备"
+    },
+    {
+      "decision_title": "补充六个月稳定性数据汇总",
+      "owner": "药物研发负责人",
+      "owner_role": "药物研发负责人",
+      "domain": "研发",
+      "department": null,
+      "dependency": null,
+      "deadline": "2027-01-31",
+      "raw_statement": "药物研发负责人负责，2027年1月31日前完成检测汇总"
+    }
+  ],
+  "updates": [],
+  "risks": []
+}

@@ -1,0 +1,29 @@
+{
+  "issues": [],
+  "decisions": [
+    {
+      "title": "组织ERP数据迁移方案架构评审",
+      "raw_statement": "安排架构评审，重点确认数据迁移方案的技术路线"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "组织ERP数据迁移方案架构评审",
+      "owner": "首席技术官",
+      "owner_role": "首席技术官",
+      "domain": "信息技术",
+      "department": null,
+      "dependency": null,
+      "deadline": "2026-12-20",
+      "raw_statement": "请于12月20日前组织评审会议"
+    }
+  ],
+  "updates": [
+    {
+      "decision_id": "",
+      "content": "完成需求调研，输出《业务流程差异分析》初稿，识别差异项37个，其中高优先级9个",
+      "progress": null
+    }
+  ],
+  "risks": []
+}

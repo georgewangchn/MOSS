@@ -1,0 +1,57 @@
+{
+  "issues": [
+    {
+      "title": "变更控制流程简化必要性评估",
+      "description": "变更控制流程是否需要简化以缩短审批周期，缺乏充分论证，需要进一步调研",
+      "severity": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "批次B20261110偏差调查",
+      "raw_statement": "会议决定对批次B20261110启动偏差调查"
+    },
+    {
+      "title": "修订《洁净区环境监测SOP》",
+      "raw_statement": "决定修订《洁净区环境监测SOP》"
+    },
+    {
+      "title": "年度GMP自检自查报告",
+      "raw_statement": "会议决定开展年度GMP自检"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "批次B20261110偏差调查",
+      "owner": "质量负责人",
+      "owner_role": "质量负责人",
+      "domain": "质量",
+      "department": null,
+      "dependency": null,
+      "deadline": "2026-12-10",
+      "raw_statement": "质量负责人负责，12月10日前完成调查报告"
+    },
+    {
+      "decision_title": "修订《洁净区环境监测SOP》",
+      "owner": "生产负责人",
+      "owner_role": "生产负责人",
+      "domain": "GMP生产",
+      "department": null,
+      "dependency": null,
+      "deadline": "2026-12-31",
+      "raw_statement": "生产负责人负责，12月31日前发布生效"
+    },
+    {
+      "decision_title": "年度GMP自检自查报告",
+      "owner": "质量负责人",
+      "owner_role": "质量负责人",
+      "domain": "合规",
+      "department": null,
+      "dependency": null,
+      "deadline": "2027-01-15",
+      "raw_statement": "质量负责人牵头，2027年1月15日前完成自查报告"
+    }
+  ],
+  "updates": [],
+  "risks": []
+}

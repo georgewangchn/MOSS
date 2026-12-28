@@ -1,0 +1,57 @@
+{
+  "issues": [
+    {
+      "title": "冻干车间产能扩充投资论证",
+      "description": "冻干车间产能是否扩充两条线，投资论证不足，需要进一步调研",
+      "severity": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "调整一季度排产计划",
+      "raw_statement": "会议决定调整一季度排产计划"
+    },
+    {
+      "title": "原料供应商变更评估",
+      "raw_statement": "决定启动原料供应商变更评估"
+    },
+    {
+      "title": "设备预防性维护年度计划",
+      "raw_statement": "会议决定制定设备预防性维护年度计划"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "调整一季度排产计划",
+      "owner": "生产负责人",
+      "owner_role": "生产负责人",
+      "domain": "GMP生产",
+      "department": null,
+      "dependency": null,
+      "deadline": "2026-12-05",
+      "raw_statement": "生产负责人负责，12月5日前（本周内）完成新计划发布"
+    },
+    {
+      "decision_title": "原料供应商变更评估",
+      "owner": "质量负责人",
+      "owner_role": "质量负责人",
+      "domain": "质量",
+      "department": null,
+      "dependency": null,
+      "deadline": "2026-12-20",
+      "raw_statement": "质量负责人牵头，12月20日前完成评估报告"
+    },
+    {
+      "decision_title": "设备预防性维护年度计划",
+      "owner": "生产负责人",
+      "owner_role": "生产负责人",
+      "domain": "GMP生产",
+      "department": null,
+      "dependency": null,
+      "deadline": "2027-01-10",
+      "raw_statement": "生产负责人负责，2027年1月10日前发布"
+    }
+  ],
+  "updates": [],
+  "risks": []
+}

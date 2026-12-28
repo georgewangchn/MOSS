@@ -1,0 +1,54 @@
+{
+  "issues": [
+    {
+      "title": "洁净区B区悬浮粒子上升趋势",
+      "description": "洁净区B区悬浮粒子出现上升趋势，虽未超标但需加密监测频次",
+      "severity": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "重点供应商现场审计报告",
+      "raw_statement": "完成重点供应商现场审计"
+    },
+    {
+      "title": "留样稳定性考察计划更新",
+      "raw_statement": "推进留样稳定性考察计划更新"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "重点供应商现场审计报告",
+      "owner": "质量负责人",
+      "owner_role": "质量负责人",
+      "domain": "质量",
+      "department": "质量部",
+      "dependency": null,
+      "deadline": "2026-12-12",
+      "raw_statement": "质量负责人带队，12月12日前提交审计报告"
+    },
+    {
+      "decision_title": "留样稳定性考察计划更新",
+      "owner": "主管药师",
+      "owner_role": null,
+      "domain": "质量",
+      "department": "质量部",
+      "dependency": null,
+      "deadline": "2026-12-18",
+      "raw_statement": "主管药师负责，12月18日前完成"
+    }
+  ],
+  "updates": [
+    {
+      "decision_id": "",
+      "content": "完成两起OOS调查结案，均判为实验室误差",
+      "progress": null
+    },
+    {
+      "decision_id": "",
+      "content": "完成月度环境监测数据汇总与趋势分析",
+      "progress": null
+    }
+  ],
+  "risks": []
+}

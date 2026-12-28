@@ -1,0 +1,17 @@
+{
+  "issues": [
+    {"title": "IT运维整体外包可行性", "description": "有人提出是否可以将IT运维整体外包以压缩成本，尚未论证，需进一步调研", "severity": "MEDIUM"}
+  ],
+  "decisions": [
+    {"title": "启动ERP系统升级项目", "raw_statement": "启动ERP系统升级项目"},
+    {"title": "推进主数据治理并交付编码标准", "raw_statement": "推进主数据治理，需先完成编码规范"},
+    {"title": "全员数据安全培训", "raw_statement": "会议决定对全员开展数据安全培训"}
+  ],
+  "assignments": [
+    {"decision_title": "启动ERP系统升级项目", "owner": "技术总监", "owner_role": "首席技术官", "domain": "信息技术", "department": null, "dependency": null, "deadline": "2027-03-31", "raw_statement": "技术总监负责，2027年3月31日前完成切换上线"},
+    {"decision_title": "推进主数据治理并交付编码标准", "owner": "财务总监", "owner_role": "首席财务官", "domain": "财务", "department": null, "dependency": null, "deadline": "2026-12-31", "raw_statement": "财务总监牵头，2026年12月31日前交付编码标准"},
+    {"decision_title": "全员数据安全培训", "owner": "人力资源总监", "owner_role": "首席人才官", "domain": "人力", "department": null, "dependency": null, "deadline": "2026-10-31", "raw_statement": "人力资源总监负责，2026年10月31日前完成全员覆盖率90%"}
+  ],
+  "updates": [],
+  "risks": []
+}

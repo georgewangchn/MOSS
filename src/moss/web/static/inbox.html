@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>MOSS 抽取确认收件箱</title>
+<style>
+:root{--bg:#060b10;--card:#0d1520;--border:#2a3a50;--text:#d0deee;--dim:#9aacbf;--accent:#5cb8ff;
+  --green:#2ecc71;--yellow:#f0c040;--red:#e74c3c;--purple:#9b59b6}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font:14px/1.5 'PingFang SC','Microsoft YaHei','Helvetica Neue',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;padding:8px 16px;border-bottom:1px solid var(--border);gap:10px;background:var(--card)}
+header h1{font-size:14px;font-weight:700}
+header .back{font-size:11px;color:var(--dim);text-decoration:none}
+header .back:hover{color:var(--accent)}
+header .who{font-size:11px;color:var(--dim);margin-left:auto}
+header button{padding:4px 12px;border:none;border-radius:4px;cursor:pointer;font:inherit;font-size:11px}
+.btn-login{background:var(--accent);color:#fff}
+.btn-logout{background:transparent;color:var(--dim);border:1px solid var(--border)!important}
+main{flex:1;display:flex;gap:6px;padding:6px;overflow:hidden}
+.panel{background:var(--card);border:1px solid var(--border);border-radius:6px;display:flex;flex-direction:column;overflow:hidden}
+#list-panel{width:460px;flex-shrink:0}
+#detail-panel{flex:1}
+.panel-header{padding:6px 10px;border-bottom:1px solid var(--border);font-size:10px;font-weight:700;color:var(--dim);letter-spacing:1px;display:flex;align-items:center;gap:8px}
+.panel-header .count{font-size:9px;font-weight:400;color:var(--accent)}
+.panel-header .actions{margin-left:auto;display:flex;gap:4px}
+.panel-body{overflow-y:auto;padding:6px 8px;flex:1}
+.pe-row{padding:6px 8px;margin:2px 0;border-radius:3px;border-left:2px solid var(--accent);cursor:pointer;font-size:11px}
+.pe-row:hover{background:rgba(255,255,255,.03)}
+.pe-row.selected{background:rgba(92,184,255,.08);border-left-color:var(--green)}
+.pe-row .pe-id{color:var(--dim);font-size:9px}
+.pe-row .pe-title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pe-row .pe-meta{font-size:9px;color:var(--dim);margin-top:2px}
+.pe-row .pe-meta .warn{color:var(--yellow)}
+.filter{display:flex;gap:6px;padding:6px 10px;border-bottom:1px solid var(--border)}
+.filter select{background:rgba(255,255,255,.03);border:1px solid var(--border);color:var(--text);padding:3px 6px;border-radius:3px;font:inherit;font-size:10px}
+.detail-empty{color:var(--dim);font-size:11px;padding:20px;text-align:center}
+.doc-box{background:rgba(255,255,255,.02);border:1px solid var(--border);border-radius:4px;padding:8px;font-size:11px;max-height:160px;overflow-y:auto;white-space:pre-wrap;color:var(--dim)}
+.section-st{font-size:10px;font-weight:700;color:var(--dim);letter-spacing:1px;margin:10px 0 4px}
+.item{border:1px solid var(--border);border-radius:4px;padding:6px 8px;margin-bottom:4px;font-size:11px}
+.item .it-title{font-weight:600}
+.item.decision{border-left:2px solid var(--accent)}
+.item.issue{border-left:2px solid var(--yellow)}
+.item.assignment{border-left:2px solid var(--green)}
+.item .flag{display:inline-block;font-size:9px;padding:1px 5px;border-radius:2px;margin-left:6px}
+.flag.role-unreg{background:rgba(240,192,64,.15);color:var(--yellow)}
+.flag.role-ok{background:rgba(46,204,113,.12);color:var(--green)}
+.flag.dupe{background:rgba(231,76,60,.15);color:var(--red)}
+.field-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:4px;margin-top:4px}
+.f-field{display:flex;align-items:center;gap:4px;font-size:10px}
+.f-field label{color:var(--dim);width:56px;flex-shrink:0}
+.f-field input{flex:1;background:rgba(255,255,255,.03);border:1px solid var(--border);color:var(--text);padding:2px 6px;border-radius:3px;font:inherit;font-size:10px;min-width:0}
+.f-field input:focus{outline:none;border-color:var(--accent)}
+.btn-bar{display:flex;gap:6px;padding:8px 10px;border-top:1px solid var(--border)}
+.btn-bar button{padding:5px 14px;border:none;border-radius:4px;cursor:pointer;font:inherit;font-size:11px;font-weight:600}
+.btn-approve{background:var(--green);color:#fff}
+.btn-reject{background:var(--red);color:#fff}
+.btn-batch{background:var(--purple);color:#fff}
+.btn-secondary{background:transparent;color:var(--dim);border:1px solid var(--border)!important}
+.toast{position:fixed;bottom:14px;right:14px;padding:8px 14px;border-radius:4px;font-size:11px;background:var(--card);border:1px solid var(--green);color:var(--green);opacity:0;transition:opacity .3s;z-index:200}
+.toast.show{opacity:1}
+.toast.err{border-color:var(--red);color:var(--red)}
+::-webkit-scrollbar{width:3px}::-webkit-scrollbar-thumb{background:var(--border);border-radius:1px}
+#login-box{position:fixed;inset:0;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center;z-index:300}
+#login-box .card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:20px;width:280px}
+#login-box input{width:100%;background:rgba(255,255,255,.03);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:4px;font:inherit;margin:4px 0}
+#login-box .btn-login{width:100%;margin-top:8px}
+#login-box .err{color:var(--red);font-size:10px;margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+  <a class="back" href="/">← 治理驾驶舱</a>
+  <h1>抽取确认收件箱</h1>
+  <span class="who" id="who"></span>
+  <button id="btn-login" class="btn-login" onclick="showLogin()">登录</button>
+  <button id="btn-logout" class="btn-logout" onclick="logout()" style="display:none">退出</button>
+</header>
+<main>
+  <div class="panel" id="list-panel">
+    <div class="filter">
+      <select id="f-status" onchange="loadList()">
+        <option value="pending">待确认</option><option value="approved">已采纳</option><option value="rejected">已驳回</option>
+      </select>
+      <select id="f-limit" onchange="loadList()">
+        <option>50</option><option>100</option><option>200</option>
+      </select>
+      <div class="actions" style="margin-left:auto"><button class="btn-batch" style="padding:3px 10px;font-size:10px" onclick="batchApprove()">批量采纳</button></div>
+    </div>
+    <div class="panel-header">待确认条目 <span class="count" id="cnt"></span></div>
+    <div class="panel-body" id="list"></div>
+  </div>
+  <div class="panel" id="detail-panel">
+    <div class="panel-header" id="d-header">详情</div>
+    <div class="panel-body" id="detail"><div class="detail-empty">选择左侧条目查看原文与抽取字段</div></div>
+  </div>
+</main>
+<div id="login-box" style="display:none">
+  <div class="card">
+    <div style="font-size:13px;font-weight:700;margin-bottom:10px">登录（确认人身份）</div>
+    <input id="li-user" placeholder="用户名" autocomplete="username">
+    <input id="li-pass" type="password" placeholder="口令" autocomplete="current-password">
+    <button class="btn-login" onclick="doLogin()">登录</button>
+    <div class="err" id="li-err"></div>
+    <div style="font-size:9px;color:var(--dim);margin-top:8px">无用户？CLI：moss user add &lt;用户名&gt;</div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+let current=null, me=null;
+
+function toast(msg,err){const t=$('toast');t.textContent=msg;t.className='toast show'+(err?' err':'');setTimeout(()=>t.className='toast',2500)}
+
+async function loadMe(){
+  const r=await fetch('/api/me');const j=await r.json();me=j.username;
+  $('who').textContent=me?('确认人：'+me):'';
+  $('btn-login').style.display=me?'none':'';
+  $('btn-logout').style.display=me?'':'none';
+}
+
+function showLogin(){$('login-box').style.display='flex';$('li-err').textContent=''}
+async function doLogin(){
+  const r=await fetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({username:$('li-user').value,password:$('li-pass').value})});
+  if(!r.ok){$('li-err').textContent='用户名或口令错误';return}
+  $('login-box').style.display='none';await loadMe();loadList();
+}
+async function logout(){await fetch('/api/logout',{method:'POST'});await loadMe();loadList()}
+
+async function loadList(){
+  const st=$('f-status').value, lim=$('f-limit').value;
+  const r=await fetch(`/api/review?status=${st}&limit=${lim}`);
+  if(r.status===401){showLogin();$('list').innerHTML='<div class="detail-empty">登录后查看待确认条目</div>';$('cnt').textContent='';return}
+  const j=await r.json();
+  $('cnt').textContent='('+j.count+' pending)';
+  $('list').innerHTML=(j.items||[]).map(it=>{
+    const p=it.parsed||{};const nd=(p.decisions||[]).length,ni=(p.issues||[]).length;
+    const t=((p.decisions||[])[0]||{}).title||((p.assignments||[])[0]||{}).decision_title||'(无决策)';
+    const conf=it.confidence!=null?(' conf='+it.confidence.toFixed(2)):'';
+    return `<div class="pe-row${current===it.id?' selected':''}" onclick="showDetail('${it.id}')">
+      <div class="pe-id">${it.id} · ${it.source}${conf}</div>
+      <div class="pe-title">${esc(t)}</div>
+      <div class="pe-meta">决策 ${nd} · 议题 ${ni} · ${String(it.created_at||'').slice(0,19)}</div></div>`;
+  }).join('')||'<div class="detail-empty">（空）</div>';
+}
+
+async function showDetail(id){
+  current=id;
+  const r=await fetch('/api/review/'+id);
+  if(!r.ok){$('detail').innerHTML='<div class="detail-empty">加载失败</div>';return}
+  const row=await r.json();
+  $('d-header').textContent=`${id} · ${row.status} · ${row.source} · 技能 ${row.skill||'-'} · 模型 ${row.model||'-'}`;
+  const p=row.parsed||{};
+  let h=`<div class="section-st">原文</div><div class="doc-box">${esc((row.doc_text||'').slice(0,1200))}</div>`;
+  const OVR=['owner','deadline','owner_role','domain','department','dependency'];
+  h+=`<div class="section-st">抽取结果（可覆盖字段直接改）</div>`;
+  (p.decisions||[]).forEach((d,i)=>{
+    h+=`<div class="item decision"><div class="it-title">决策 · ${esc(d.title||'?')}</div>
+      <div class="field-grid">${OVR.map(f=>`<div class="f-field"><label>${f}</label><input data-ov="${f}" value="${esc2(d[f]??'')}"></div>`).join('')}</div></div>`;
+  });
+  (p.assignments||[]).forEach(a=>{
+    const flags=[];
+    if(a.owner_role)flags.push(`<span class="flag ${a.role_registered?'role-ok':'role-unreg'}">${a.role_registered?'岗位已注册':'岗位未注册'}</span>`);
+    if(a.possible_duplicates&&a.possible_duplicates.length)flags.push(`<span class="flag dupe">疑似重复 ${a.possible_duplicates.join(',')}</span>`);
+    h+=`<div class="item assignment"><div class="it-title">分派 · ${esc(a.decision_title||'?')} → ${esc(a.owner||'?')}</div>
+      <div style="font-size:10px;color:var(--dim)">岗位 ${esc(a.owner_role||'-')} · 域 ${esc(a.domain||'-')} · 截止 ${esc(a.deadline||'-')}</div>${flags.join('')}
+      <div class="field-grid">${OVR.map(f=>`<div class="f-field"><label>${f}</label><input data-ov="${f}" value="${esc2(a[f]??'')}"></div>`).join('')}</div></div>`;
+  });
+  (p.issues||[]).forEach(i=>{
+    h+=`<div class="item issue"><div class="it-title">议题 · ${esc(i.title||'?')}</div>
+      <div style="font-size:10px;color:var(--dim)">${esc(i.description||'')}（${esc(i.severity||'MEDIUM')}）</div></div>`;
+  });
+  (p.updates||[]).forEach(u=>{
+    h+=`<div class="item assignment"><div class="it-title">进展 · ${esc((u.content||'').slice(0,80))}</div></div>`;
+  });
+  if(row.decided_by)h+=`<div class="section-st">处理记录</div><div style="font-size:10px;color:var(--dim)">${esc(row.decided_by)} @ ${String(row.decided_at||'').slice(0,19)}${row.reject_reason?(' · 驳回：'+esc(row.reject_reason)):''}</div>`;
+  h+=`<div class="btn-bar">
+    <button class="btn-approve" onclick="approve('${id}')">采纳入图</button>
+    <button class="btn-reject" onclick="reject('${id}')">驳回</button>
+  </div>`;
+  $('detail').innerHTML=h;
+  loadList();
+}
+
+async function approve(id){
+  const overrides={};
+  document.querySelectorAll('#detail input[data-ov]').forEach(inp=>{
+    const v=inp.value.trim();
+    if(v&&(inp.defaultValue!==v))overrides[inp.dataset.ov]=v;
+    else if(v&&!overrides[inp.dataset.ov]){} // 未改不送
+  });
+  const r=await fetch(`/api/review/${id}/approve`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({overrides})});
+  const j=await r.json();
+  if(!r.ok){toast(j.detail||'采纳失败',true);return}
+  toast(`${id} 已采纳（新建 ${j.created.length} · 更新 ${j.updated.length} · 确认人 ${j.actor}）`);
+  current=null;$('detail').innerHTML='<div class="detail-empty">选择左侧条目</div>';loadList();
+}
+
+async function reject(id){
+  const reason=prompt('驳回原因（留存）：');
+  if(reason===null)return;
+  const r=await fetch(`/api/review/${id}/reject`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reason})});
+  const j=await r.json();
+  if(!r.ok){toast(j.detail||'驳回失败',true);return}
+  toast(`${id} 已驳回`);
+  current=null;$('detail').innerHTML='<div class="detail-empty">选择左侧条目</div>';loadList();
+}
+
+async function batchApprove(){
+  const r=await fetch('/api/review/batch',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({})});
+  const j=await r.json();
+  if(!r.ok){toast(j.detail||'需要登录',true);return}
+  toast(j.approved.length?`批量采纳 ${j.approved.length} 条`:'无满足批量条件的条目');
+  loadList();
+}
+
+function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')}
+function esc2(s){return String(s??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}
+
+loadMe();loadList();
+</script>
+</body>
+</html>

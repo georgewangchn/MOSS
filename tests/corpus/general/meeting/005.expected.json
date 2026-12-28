@@ -1,0 +1,17 @@
+{
+  "issues": [
+    {"title": "批次不良率上升根因定位", "description": "批次不良率上升根因尚未定位，工艺参数漂移还是来料波动存疑，需进一步调研", "severity": "HIGH"}
+  ],
+  "decisions": [
+    {"title": "批次B20261102全面质量复检", "raw_statement": "会议决定对批次B20261102启动全面质量复检"},
+    {"title": "向主要客户派驻现场质量工程师", "raw_statement": "决定向主要客户派驻现场质量工程师"},
+    {"title": "来料检验比例提升至30%", "raw_statement": "决定将供应商来料检验比例从10%提升至30%"}
+  ],
+  "assignments": [
+    {"decision_title": "批次B20261102全面质量复检", "owner": "质量负责人", "owner_role": "质量负责人", "domain": "质量", "department": null, "dependency": null, "deadline": "2026-12-05", "raw_statement": "质量负责人负责，2026年12月5日前出具复检报告"},
+    {"decision_title": "向主要客户派驻现场质量工程师", "owner": "客户质量负责人", "owner_role": "客户质量负责人", "domain": "质量", "department": null, "dependency": null, "deadline": "2026-12-31", "raw_statement": "客户质量负责人负责，2026年12月31日前完成派驻"},
+    {"decision_title": "来料检验比例提升至30%", "owner": "质量负责人", "owner_role": "质量负责人", "domain": "质量", "department": null, "dependency": null, "deadline": "2027-01-15", "raw_statement": "质量负责人负责修订检验规程，2027年1月15日前生效"}
+  ],
+  "updates": [],
+  "risks": []
+}

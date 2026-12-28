@@ -1,0 +1,17 @@
+{
+  "issues": [
+    {"title": "预算削减对在建项目的影响评估", "description": "预算削减15%对在建项目的进度与合同履约影响尚未评估，需要进一步调研", "severity": "MEDIUM"}
+  ],
+  "decisions": [
+    {"title": "四季度差旅预算统一削减15%", "raw_statement": "四季度各部门差旅预算统一削减15%"},
+    {"title": "供应商账期由60天延长至90天", "raw_statement": "供应商账期统一由60天延长至90天"},
+    {"title": "建立月度现金流预警机制", "raw_statement": "会议决定建立月度现金流预警机制"}
+  ],
+  "assignments": [
+    {"decision_title": "四季度差旅预算统一削减15%", "owner": "首席财务官", "owner_role": "首席财务官", "domain": "财务", "department": null, "dependency": null, "deadline": "2026-11-30", "raw_statement": "由首席财务官牵头落实，11月30日前完成调整"},
+    {"decision_title": "供应商账期由60天延长至90天", "owner": "采购负责人", "owner_role": "供应链负责人", "domain": "供应链", "department": null, "dependency": null, "deadline": "2026-12-15", "raw_statement": "采购负责人负责与主要供应商谈判，12月15日前完成签署"},
+    {"decision_title": "建立月度现金流预警机制", "owner": "首席财务官", "owner_role": "首席财务官", "domain": "财务", "department": null, "dependency": null, "deadline": "2027-01-31", "raw_statement": "由首席财务官负责，2027年1月31日前上线"}
+  ],
+  "updates": [],
+  "risks": []
+}

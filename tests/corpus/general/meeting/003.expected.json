@@ -1,0 +1,17 @@
+{
+  "issues": [
+    {"title": "客服人力扩编与坐席外包可行性", "description": "客服人力是否需要扩编、是否可以外包部分坐席，尚未决定，需进一步调研", "severity": "MEDIUM"}
+  ],
+  "decisions": [
+    {"title": "上线客户投诉48小时首响机制", "raw_statement": "决定上线客户投诉48小时首响机制"},
+    {"title": "高价值客户季度回访制度", "raw_statement": "决定对高价值客户实行季度回访制度"},
+    {"title": "冻结新功能开发两周集中修复稳定性", "raw_statement": "会议决定冻结新功能开发两周，集中修复线上稳定性问题"}
+  ],
+  "assignments": [
+    {"decision_title": "上线客户投诉48小时首响机制", "owner": "客服负责人", "owner_role": null, "domain": "市场营销", "department": null, "dependency": null, "deadline": "2026-10-31", "raw_statement": "客服负责人物牵头，2026年10月31日前全渠道生效"},
+    {"decision_title": "高价值客户季度回访制度", "owner": "首席营销官", "owner_role": "首席营销官", "domain": "市场营销", "department": null, "dependency": null, "deadline": "2026-11-15", "raw_statement": "首席营销官负责，2026年11月15日前完成首轮"},
+    {"decision_title": "冻结新功能开发两周集中修复稳定性", "owner": "首席技术官", "owner_role": "首席技术官", "domain": "研发", "department": null, "dependency": null, "deadline": "2026-10-08", "raw_statement": "首席技术官负责，10月8日前完成回归验证"}
+  ],
+  "updates": [],
+  "risks": []
+}

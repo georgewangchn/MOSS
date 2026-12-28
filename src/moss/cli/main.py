@@ -15,7 +15,8 @@ from moss.compiler import GovernanceCompiler
 from moss.engine import GovernanceEngine
 from moss.extractor import Extractor
 from moss.agent_extractor import AgentExtractor
-from moss.models import GovernanceGraph
+from moss.models import GovernanceGraph, aware
+from moss.models import now as _now
 from moss.runtime import GovernanceRuntime
 from moss.skills import (
     active_skill_names,
@@ -35,7 +36,7 @@ def parse_date(date_str: str) -> datetime:
     formats = ["%Y-%m-%d", "%Y-%m-%d %H:%M", "%Y/%m/%d"]
     for fmt in formats:
         try:
-            return datetime.strptime(date_str, fmt)
+            return aware(datetime.strptime(date_str, fmt))  # 无偏移 → 工作区时区
         except ValueError:
             continue
     raise click.BadParameter(f"Cannot parse date: {date_str}")
@@ -58,6 +59,10 @@ def main():
 
     让每一个决策可追踪、可验证、可持续执行。
     """
+    # moss.* 日志走 stderr（文本；MOSS_LOG_JSON=true 时 JSON）——llm_client 等的
+    # 运行日志经 logging 输出，CLI 进程也能看到 [LLMClient] 时代的调用轨迹
+    from moss.logging_setup import setup_logging
+    setup_logging()
 
 # ── init / demo commands ──────────────────────────────────────
 
@@ -92,6 +97,8 @@ def serve():
     """Start the web dashboard server."""
     import uvicorn
     from moss.config import get_config
+    from moss.llm_client import assert_egress
+    assert_egress()  # M5 #35：deny 档指向公网 → 启动即拒
     cfg = get_config()
     console.print(Panel.fit(
         f"[bold green]MOSS Web Dashboard[/bold green]\n"
@@ -170,7 +177,10 @@ def daemon(interval: int, once: bool):
       moss daemon --once             # Single run (for cron)
     """
     import time as _time
+    from moss.llm_client import assert_egress
     from moss.sources.email_source import EmailSource
+
+    assert_egress()  # M5 #35
 
     def run_once():
         try:
@@ -201,8 +211,16 @@ def daemon(interval: int, once: bool):
                         continue
 
                 if result and (result.decisions or result.issues):
-                    engine.ingest_parsed_result(result)
-                    console.print(f"  [green]✓[/green] {doc.meta.get('subject', '?')[:50]} → {len(result.decisions)} decision(s)")
+                    # M2 #25：守护进程拉取的邮件同样进待确认队列（人不点头，图不变）
+                    from moss import review as _review
+                    from moss.config import get_config as _gc
+                    pe_id, _new = _review.submit_pending(
+                        engine.storage, doc.content, result, source="email",
+                        source_ref=str(doc.meta.get("message-id") or ""),
+                        skill=(skill.name if skill else ""),
+                        model=_gc().llm.model,
+                    )
+                    console.print(f"  [green]📥[/green] {doc.meta.get('subject', '?')[:50]} → 待确认 {pe_id}（{len(result.decisions)} decision(s)）")
                 else:
                     console.print(f"  [dim]○ {doc.meta.get('subject', '?')[:50]} → no governance objects[/dim]")
 
@@ -300,7 +318,8 @@ def runtime():
 @click.option("--file", "-f", "file_path", type=click.Path(exists=True), help="Read from file instead")
 @click.option("--agent/--no-agent", default=None, help="Force agent-based extraction (default: auto for long docs)")
 @click.option("--skill", "-s", "skill_name", default=None, help="Use a specific scene skill for extraction (e.g., meeting-minutes, weekly-report)")
-def ingest(text: str, file_path: Optional[str], agent: Optional[bool], skill_name: Optional[str]):
+@click.option("--direct", is_flag=True, help="直入治理图（默认进待确认队列；治理管理员专用，M2 #25）")
+def ingest(text: str, file_path: Optional[str], agent: Optional[bool], skill_name: Optional[str], direct: bool):
     """Import text/weekly report to extract governance objects.
 
     \b
@@ -317,6 +336,8 @@ def ingest(text: str, file_path: Optional[str], agent: Optional[bool], skill_nam
       project-report  - 项目报告（里程碑→任务→风险）
       default         - 通用提取
     """
+    from moss.llm_client import assert_egress
+    assert_egress()  # M5 #35：抽取路径守卫（幂等，进程内一次）
     engine = get_engine()
 
     if not text and not file_path:
@@ -378,7 +399,39 @@ def ingest(text: str, file_path: Optional[str], agent: Optional[bool], skill_nam
             result = None
 
     if result and (result.decisions or result.issues):
-        outcome = engine.ingest_parsed_result(result)
+        if not direct:
+            # M2 #25 确认环：默认进待确认队列——人不点头，图不变
+            from moss import review as _review
+            from moss.config import get_config as _gc
+            from moss.web.event_bus import emit_sync as _emit
+            pe_id, _new = _review.submit_pending(
+                engine.storage, content, result, source="cli",
+                skill=(active_skill.name if active_skill else ""),
+                model=_gc().llm.model,
+            )
+            _emit("pending_created", {
+                "id": pe_id, "source": "cli",
+                "decisions": len(result.decisions), "issues": len(result.issues),
+            })
+            console.print(f"[green]📥 待确认 {pe_id}[/green] "
+                          f"决策 {len(result.decisions)} · 议题 {len(result.issues)}（未入图，不产生告警）")
+            console.print(f"[dim]确认入图：moss review show {pe_id} → moss review approve {pe_id}[/dim]")
+            console.print("[dim]治理管理员直入图（跳过确认环）：moss ingest --direct[/dim]")
+            return
+        # --direct 直入图：审计记 reason=ingest-direct（M1 #18 / M2 反例用例）；
+        # 登录用户须有 decision:ingest_direct（M3 #29）；未登录 = dev（机器信任）
+        from moss import auth as _auth, rbac as _rbac
+        _u = _auth.load_login(engine.storage)
+        if _u:
+            _p = _rbac.principal_for_username(engine.storage, _u)
+            if _p is None or not _p.has("decision:ingest_direct"):
+                console.print(f"[red]权限不足：--direct 需要 decision:ingest_direct（当前角色：{sorted(_p.roles) if _p else '无'}）[/red]")
+                sys.exit(1)
+            _actor = _p.actor
+        else:
+            _actor = "system"
+        with engine.audit_context(actor=_actor, source="ingest", reason="ingest-direct"):
+            outcome = engine.ingest_parsed_result(result)
         created = outcome["created"]
         updated = outcome["updated"]
         edr_needs = outcome.get("edr_needs", [])
@@ -461,7 +514,8 @@ def _count_chunks(text: str) -> int:
 @click.option("--cc", help="CC recipients")
 @click.option("--subject", "-s", help="Email subject")
 @click.option("--skill", "-k", "skill_name", default=None, help="Use a specific scene skill (e.g., email)")
-def ingest_email(sender: Optional[str], cc: Optional[str], subject: Optional[str], skill_name: Optional[str]):
+@click.option("--direct", is_flag=True, help="直入治理图（默认进待确认队列；治理管理员专用）")
+def ingest_email(sender: Optional[str], cc: Optional[str], subject: Optional[str], skill_name: Optional[str], direct: bool):
     """Import email from stdin."""
     console.print("[bold blue]📧 Reading email from stdin... (Ctrl+D to finish)[/bold blue]")
 
@@ -514,7 +568,38 @@ def ingest_email(sender: Optional[str], cc: Optional[str], subject: Optional[str
             result = None
 
     if result and (result.decisions or result.issues):
-        outcome = engine.ingest_parsed_result(result)
+        if not direct:
+            # M2 #25 确认环：默认进待确认队列
+            from moss import review as _review
+            from moss.config import get_config as _gc
+            from moss.web.event_bus import emit_sync as _emit
+            pe_id, _new = _review.submit_pending(
+                engine.storage, full_text, result, source="email",
+                skill=(active_skill.name if active_skill else ""),
+                model=_gc().llm.model,
+            )
+            _emit("pending_created", {
+                "id": pe_id, "source": "email",
+                "decisions": len(result.decisions), "issues": len(result.issues),
+            })
+            console.print(f"[green]📥 待确认 {pe_id}[/green] "
+                          f"决策 {len(result.decisions)} · 议题 {len(result.issues)}（未入图）")
+            console.print(f"[dim]确认入图：moss review show {pe_id} → moss review approve {pe_id}[/dim]")
+            return
+        # --direct 直入图：审计记 reason=ingest-direct（M1 #18 / M2 反例用例）；
+        # 登录用户须有 decision:ingest_direct（M3 #29）；未登录 = dev（机器信任）
+        from moss import auth as _auth, rbac as _rbac
+        _u = _auth.load_login(engine.storage)
+        if _u:
+            _p = _rbac.principal_for_username(engine.storage, _u)
+            if _p is None or not _p.has("decision:ingest_direct"):
+                console.print(f"[red]权限不足：--direct 需要 decision:ingest_direct（当前角色：{sorted(_p.roles) if _p else '无'}）[/red]")
+                sys.exit(1)
+            _actor = _p.actor
+        else:
+            _actor = "system"
+        with engine.audit_context(actor=_actor, source="ingest", reason="ingest-direct"):
+            outcome = engine.ingest_parsed_result(result)
         created = outcome["created"]
         updated = outcome["updated"]
         edr_needs = outcome.get("edr_needs", [])
@@ -1105,12 +1190,12 @@ def attention():
         console.print("[bold red]🔴 高危告警[/bold red]")
         seen = set()
         from moss.models import compute_priority
-        now = datetime.now()
+        now = _now()
         def sort_key(a):
             d = engine.graph.decisions.get(a.decision_id)
             p_order = {"P0":0,"P1":1,"P2":2,"P3":3,"P4":4}
             pri = p_order.get(compute_priority(d, engine.graph, now), 3) if d else 3
-            over = (now - d.deadline).days if d and d.deadline and d.deadline < now else 0
+            over = (now - aware(d.deadline)).days if d and d.deadline and aware(d.deadline) < now else 0
             return (pri, -over)
         high_alerts.sort(key=sort_key)
         for a in high_alerts:
@@ -1119,8 +1204,8 @@ def attention():
             days = ""
             pri_str = ""
             if dec:
-                if dec.deadline and dec.deadline < datetime.now():
-                    overdue = (datetime.now() - dec.deadline).days
+                if dec.deadline and aware(dec.deadline) < now:
+                    overdue = (now - aware(dec.deadline)).days
                     if overdue > 0:
                         days = f" [超期{overdue}天]"
                 pri_str = f" [bold]{compute_priority(dec, engine.graph, now)}[/bold]"
@@ -1142,14 +1227,14 @@ def attention():
                 console.print(f"  {r.decision_title:<30} [dim]{r.decision_id}[/dim] — {r.message}")
         console.print()
 
-    now = datetime.now()
+    now = _now()
     stalled = [d for d in engine.graph.decisions.values()
-               if d.status != "DONE" and d.last_update_at and (now - d.last_update_at).days >= 7]
+               if d.status != "DONE" and d.last_update_at and (now - aware(d.last_update_at)).days >= 7]
     if stalled:
         console.print("[dim]⏸ 停滞 (>7天无更新)[/dim]")
         for d in stalled:
             assert d.last_update_at is not None
-            days = (now - d.last_update_at).days
+            days = (now - aware(d.last_update_at)).days
             console.print(f"  [dim]{d.title:<30} {d.id} — {days}天无更新[/dim]")
 
     if not errors and not high_alerts and not warnings:
@@ -1688,12 +1773,12 @@ def _print_decision_detail(decision_id: str, decision_title: str, graph):
     # Calculate days remaining
     days_text = ""
     if decision.deadline:
-        now = datetime.now()
-        if decision.deadline < now:
-            overdue_days = (now - decision.deadline).days
+        now = _now()
+        if aware(decision.deadline) < now:
+            overdue_days = (now - aware(decision.deadline)).days
             days_text = f"{decision.deadline.strftime('%Y-%m-%d')} (已逾期{overdue_days}天)"
         else:
-            remaining_days = (decision.deadline - now).days
+            remaining_days = (aware(decision.deadline) - now).days
             days_text = f"{decision.deadline.strftime('%Y-%m-%d')} ({remaining_days}天)"
     else:
         days_text = "未设置"
@@ -1737,6 +1822,429 @@ def _print_decision_detail(decision_id: str, decision_title: str, graph):
 
 
 # ── Ontology Repo 命令组 (moss onto ...) ──
+# ── M2: 用户 / 登录 / 确认环 / 抽取评测 ─────────────────────────
+
+def _require_actor(engine, perm: str | None = None) -> tuple:
+    """确认环的认证主体：CLI 须先 moss login（共享令牌不构成「是谁」）。
+
+    返回 (用户名, user_id)；perm 非空时按角色校验（M3 #29，fail-closed）。
+    """
+    from moss import auth, rbac
+    username = auth.load_login(engine.storage)
+    if not username:
+        console.print("[red]需要登录：moss login[/red]（确认人须为认证主体，M2 D2a；先 moss user add 创建用户）")
+        sys.exit(1)
+    principal = rbac.principal_for_username(engine.storage, username)
+    if perm and (principal is None or not principal.has(perm)):
+        console.print(f"[red]权限不足：需要 {perm}（当前角色：{sorted(principal.roles) if principal else '无'}；"
+                      f"由治理管理员 moss user role set {username} --role <角色> 授权）[/red]")
+        sys.exit(1)
+    return username, (principal.actor if principal else None)
+
+
+@main.group()
+def user():
+    """最小用户管理（确认环的认证主体；角色与范围属 M3）。"""
+
+
+@user.command("add")
+@click.argument("username")
+@click.option("--display-name", default=None, help="显示名（与决策 owner 文本对齐；决策负责人范围匹配用）")
+@click.option("--role", default=None, help="角色：admin / owner / dept_manager / auditor（缺省：首个用户 admin，其余 auditor）")
+def user_add(username: str, display_name: Optional[str], role: Optional[str]):
+    """创建用户（口令隐式输入两次）。缺省最小权限，由管理员提权。"""
+    from moss import auth, rbac
+    from moss.storage import Storage
+    pw = click.prompt("口令", hide_input=True, confirmation_prompt=True)
+    try:
+        if role and role not in rbac.BUILTIN_ROLES:
+            raise ValueError(f"未知角色 {role}；可选：{sorted(rbac.BUILTIN_ROLES)}")
+        auth.create_user(Storage(), username, pw, display_name=display_name, role=role)
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        sys.exit(1)
+    console.print(f"[green]✓ 用户已创建：{username}[/green]  下一步：moss login")
+
+
+@user.command()
+@click.argument("username")
+def passwd(username: str):
+    """修改口令。"""
+    from moss import auth
+    from moss.storage import Storage
+    pw = click.prompt("新口令", hide_input=True, confirmation_prompt=True)
+    try:
+        auth.change_password(Storage(), username, pw)
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        sys.exit(1)
+    console.print(f"[green]✓ 口令已更新：{username}[/green]")
+
+
+@user.group("role")
+def user_role():
+    """角色与范围（M3 #29）：admin / owner / dept_manager / auditor。"""
+
+def _user_storage():
+    from moss.storage import Storage
+    return Storage()
+
+@user_role.command("set")
+@click.argument("username")
+@click.argument("role")
+@click.option("--dept", "department", default=None, help="部门管理者的范围（缺省不限部门）")
+def user_role_set(username: str, role: str, department: Optional[str]):
+    from moss import rbac
+    try:
+        rbac.set_role(_user_storage(), username, role, department)
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        sys.exit(1)
+    console.print(f"[green]✓ {username} ← {role}" + (f"（部门 {department}）" if department else "") + "[/green]")
+
+@user_role.command("rm")
+@click.argument("username")
+@click.argument("role")
+@click.option("--dept", "department", default=None)
+def user_role_rm(username: str, role: str, department: Optional[str]):
+    from moss import rbac
+    try:
+        n = rbac.remove_role(_user_storage(), username, role, department)
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        sys.exit(1)
+    console.print(f"[green]✓ 已移除 {n} 条[/green]" if n else "[dim]（无匹配绑定）[/dim]")
+
+@user_role.command("list")
+@click.argument("username")
+def user_role_list(username: str):
+    from moss import rbac
+    try:
+        rows = rbac.list_roles(_user_storage(), username)
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        sys.exit(1)
+    if not rows:
+        console.print(f"[dim]{username} 无角色（全拒，fail-closed）[/dim]")
+        return
+    for r in rows:
+        console.print(f"  {r['role']:14s} {r['label']:8s}" + (f"  部门 {r['department']}" if r['department'] else ""))
+
+@user.command()
+@click.argument("username")
+@click.option("--enable", is_flag=True, help="恢复启用")
+def disable(username: str, enable: bool):
+    """停用 / 启用用户：停用后既有会话下一请求即 401。"""
+    from moss import auth
+    try:
+        auth.set_disabled(_user_storage(), username, not enable)
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        sys.exit(1)
+    console.print(f"[green]✓ {username} 已{'启用' if enable else '停用'}[/green]")
+
+
+@main.command()
+def login():
+    """登录（会话存工作区 credentials，0600；确认环以此识别确认人）。"""
+    from moss import auth
+    from moss.storage import Storage
+    username = click.prompt("用户名")
+    password = click.prompt("口令", hide_input=True)
+    storage = Storage()
+    uid = auth.verify_user(storage, username, password)
+    if uid is None:
+        console.print("[red]用户名或口令错误[/red]")
+        sys.exit(1)
+    sid = auth.create_session(storage, uid)
+    auth.save_login(sid, username)
+    console.print(f"[green]✓ 已登录：{username}[/green]（会话 {auth.SESSION_HOURS_DEFAULT} 小时）")
+
+
+@main.command()
+def logout():
+    """退出登录（撤销会话并删除本地凭据）。"""
+    from moss import auth
+    from moss.storage import Storage
+    storage = Storage()
+    try:
+        data = json.loads(auth.credentials_path().read_text(encoding="utf-8"))
+        auth.revoke_session(storage, data.get("session", ""))
+    except (OSError, ValueError):
+        pass
+    auth.clear_login()
+    console.print("[green]✓ 已退出登录[/green]")
+
+
+@main.group()
+def review():
+    """抽取确认环：LLM 结果须人工采纳才入治理图（M2 #25）。"""
+
+
+def _review_row_line(r: dict) -> str:
+    parsed = r.get("parsed") or {}
+    n_dec = len(parsed.get("decisions") or [])
+    n_issue = len(parsed.get("issues") or [])
+    skill = r.get("skill") or "-"
+    conf = f"{r['confidence']:.2f}" if r.get("confidence") is not None else "-"
+    return (f"{r['id']}  {r.get('source', '?'):6s} {skill:16s} conf={conf:5s} "
+            f"决策{n_dec} 议题{n_issue}  {str(r.get('created_at', ''))[:19]}")
+
+
+@review.command("list")
+@click.option("--status", default="pending", show_default=True, help="pending / approved / rejected")
+@click.option("--limit", type=int, default=50, show_default=True)
+def review_list(status: str, limit: int):
+    """列出待确认（或指定状态）的抽取条目。"""
+    from moss import review as _review
+    from moss.storage import Storage
+    rows = _review.list_pending(Storage(), status=status, limit=limit)
+    if not rows:
+        console.print(f"[dim]（无 {status} 条目）[/dim]")
+        return
+    for r in rows:
+        console.print(_review_row_line(r))
+    console.print(f"[dim]共 {len(rows)} 条 · 确认：moss review approve <id>[/dim]")
+
+
+@review.command()
+@click.argument("pe_id")
+def show(pe_id: str):
+    """查看原文与抽取字段（未入图）。"""
+    from moss import review as _review
+    from moss.storage import Storage
+    row = _review.get_pending(Storage(), pe_id)
+    if row is None:
+        console.print(f"[red]{pe_id} 不存在[/red]")
+        sys.exit(1)
+    console.print(f"[bold]{pe_id}[/bold]  状态 {row['status']}  来源 {row['source']}  "
+                  f"技能 {row.get('skill') or '-'}  模型 {row.get('model') or '-'}")
+    text = (row.get("doc_text") or "").strip()
+    console.print(Panel(text[:800] + ("…" if len(text) > 800 else ""), title="原文"))
+    parsed = row.get("parsed") or {}
+    for d in parsed.get("decisions") or []:
+        console.print(f"  决策   {d.get('title', '?')}")
+    for i in parsed.get("issues") or []:
+        console.print(f"  议题   {i.get('title', '?')}（{i.get('severity', 'MEDIUM')}）")
+    for a in parsed.get("assignments") or []:
+        dl = f" 截止 {a.get('deadline')}" if a.get("deadline") else ""
+        console.print(f"  分派   {a.get('decision_title', '?')} → {a.get('owner')}{dl}"
+                      f" 岗位={a.get('owner_role') or '-'} 域={a.get('domain') or '-'}")
+    if row.get("decided_by"):
+        console.print(f"[dim]处理人 {row['decided_by']} @ {str(row.get('decided_at'))[:19]}"
+                      f"{' 驳回：' + str(row.get('reject_reason')) if row.get('reject_reason') else ''}[/dim]")
+
+
+@review.command()
+@click.argument("pe_id")
+@click.option("--set", "overrides", multiple=True, help="覆盖字段 K=V（可多次）：--set owner=张三 --set deadline=2026-12-31")
+def approve(pe_id: str, overrides: tuple):
+    """采纳并入图（写来源标注；确认人取自登录会话）。"""
+    from moss import review as _review
+    engine = get_engine()
+    actor, actor_id = _require_actor(engine, "decision:review")
+    ov: dict = {}
+    for s in overrides:
+        k, _, v = s.partition("=")
+        if not k.strip() or not v.strip():
+            raise click.UsageError(f"--set 应为 K=V：{s}")
+        ov[k.strip()] = v.strip()
+    try:
+        outcome = _review.approve_pending(engine, engine.storage, pe_id, ov, actor, actor_id=actor_id)
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        sys.exit(1)
+    from moss.web.event_bus import emit_sync
+    for d in outcome["created"]:
+        emit_sync("decision_created", {"id": d.id, "title": d.title, "owner": d.owner,
+                                       "status": d.status, "confirmed_by": actor})
+    for d in outcome["updated"]:
+        emit_sync("decision_updated", {"id": d.id, "title": d.title, "owner": d.owner,
+                                       "status": d.status, "confirmed_by": actor})
+    console.print(f"[green]✓ {pe_id} 已采纳（确认人 {actor}）[/green] "
+                  f"新建 {len(outcome['created'])} · 更新 {len(outcome['updated'])}"
+                  + (f" · 覆盖 {outcome['overrides']}" if outcome.get("overrides") else ""))
+    for d in outcome["created"]:
+        console.print(f"  {d.id} - {d.title}")
+
+
+@review.command()
+@click.argument("pe_id")
+@click.option("--reason", required=True, help="驳回原因（留存）")
+def reject(pe_id: str, reason: str):
+    """驳回（同一文档再次摄入将按内容哈希去重，不产生新条目）。"""
+    from moss import review as _review
+    engine = get_engine()
+    actor, actor_id = _require_actor(engine, "decision:review")
+    try:
+        _review.reject_pending(engine.storage, pe_id, reason, actor)
+    except ValueError as e:
+        console.print(f"[red]{e}[/red]")
+        sys.exit(1)
+    console.print(f"[green]✓ {pe_id} 已驳回（{reason}）[/green]")
+
+
+@review.command()
+@click.option("--min-confidence", type=float, default=0.8, show_default=True)
+def batch(min_confidence: float):
+    """批量采纳高置信条目（conf≥阈值 ∧ 岗位/域全命中 ∧ 不与现有决策重复）。"""
+    from moss import review as _review
+    engine = get_engine()
+    actor, actor_id = _require_actor(engine, "decision:review")
+    rows = _review.batch_candidates(engine, engine.storage, min_confidence=min_confidence)
+    if not rows:
+        console.print("[dim]（无满足批量条件的条目）[/dim]")
+        return
+    for r in rows:
+        outcome = _review.approve_pending(engine, engine.storage, r["id"], {}, actor, actor_id=actor_id)
+        console.print(f"[green]✓ {r['id']}[/green] 新建 {len(outcome['created'])} · 更新 {len(outcome['updated'])}")
+    console.print(f"[dim]共采纳 {len(rows)} 条（确认人 {actor}）[/dim]")
+
+
+@main.command(name="eval")
+@click.argument("corpus_dir", required=False, default="tests/corpus")
+@click.option("--scene", default=None, help="只评测指定场景（meeting / weekly / email / project）")
+@click.option("--limit", type=int, default=None, help="最多评测 N 份")
+def eval_cmd(corpus_dir: str, scene: Optional[str], limit: Optional[int]):
+    """抽取度量（M2 #24）：语料集上算字段级 P / R / F1，基线报告入 docs/eval/。"""
+    from moss.eval import run_eval
+    run_eval(corpus_dir, scene=scene, limit=limit)
+
+
+@main.group()
+def audit():
+    """字段级审计日志（M1 #18）：谁改了什么、改前改后、因哪次确认。"""
+
+def _audit_cell(v: str | None, n: int = 60) -> str:
+    if v is None:
+        return "—"
+    v = str(v)
+    return v if len(v) <= n else v[: n - 1] + "…"
+
+@audit.command("show")
+@click.argument("entity_id")
+@click.option("--type", "entity_type", default=None, help="decision | issue | update | pending_extraction")
+@click.option("--limit", type=int, default=50, show_default=True)
+def audit_show(entity_id: str, entity_type: Optional[str], limit: int):
+    """按实体列审计行（时间正序）。"""
+    from moss.storage import Storage
+    rows = Storage().list_audit(entity_id, entity_type, limit)
+    if not rows:
+        console.print(f"[dim]（{entity_id} 无审计行）[/dim]")
+        return
+    table = Table(title=f"审计 · {entity_id}", show_lines=False)
+    for c in ("id", "时间", "主体", "来源", "字段", "改前", "改后", "原因"):
+        table.add_column(c, overflow="fold")
+    for r in rows:
+        table.add_row(str(r["id"]), str(r["ts"])[:19], r["actor"], r["source"], r["field"],
+                      _audit_cell(r["old_value"]), _audit_cell(r["new_value"]),
+                      _audit_cell(r["reason"]))
+    console.print(table)
+    console.print(f"[dim]共 {len(rows)} 行 · 完整性：moss audit verify[/dim]")
+
+@audit.command("verify")
+def audit_verify():
+    """校验审计哈希链（逐行重算 + prev_hash 连续性）；篡改即非零退出。"""
+    from moss.storage import Storage
+    ok, msg = Storage().verify_audit()
+    console.print(f"[{'green' if ok else 'red'}]{'✓' if ok else '✗'} {msg}[/]")
+    sys.exit(0 if ok else 1)
+
+@audit.command("list")
+@click.option("--limit", type=int, default=50, show_default=True)
+def audit_list(limit: int):
+    """最近的审计行（全实体，时间倒序）。"""
+    from moss.storage import Storage
+    st = Storage()
+    conn = st._connect()
+    try:
+        rows = [dict(r) for r in conn.execute(
+            "SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (int(limit),))]
+    finally:
+        conn.close()
+    if not rows:
+        console.print("[dim]（无审计行）[/dim]")
+        return
+    table = Table(title=f"最近审计 · {len(rows)} 行")
+    for c in ("id", "时间", "主体", "来源", "实体", "字段", "改后", "原因"):
+        table.add_column(c, overflow="fold")
+    for r in rows:
+        table.add_row(str(r["id"]), str(r["ts"])[:19], r["actor"], r["source"],
+                      f"{r['entity_type']}:{r['entity_id']}", r["field"],
+                      _audit_cell(r["new_value"]), _audit_cell(r["reason"]))
+    console.print(table)
+
+
+@main.command()
+def doctor():
+    """一次性体检：数据目录 / 磁盘 / DB / 审计链 / 推理路径 / LLM / 技能 / 收件箱。
+
+    ! = 降级（预期态）；✗ = 故障。任一 ✗ 非零退出（安装脚本 / 巡检用）。
+    """
+    from moss import doctor as _doctor
+    console.print("[bold]MOSS doctor[/bold]")
+    checks = _doctor.run_checks()
+    console.print(_doctor.render(checks))
+    sys.exit(_doctor.exit_code(checks))
+
+
+# ── M5 #36：备份 / 恢复 ─────────────────────────────────────
+
+@main.command()
+@click.option("--out", "out_dir", default=None, help="备份目录（缺省 <workspace>/data/backups/<时间戳>）")
+def backup(out_dir: Optional[str]):
+    """在线一致快照（sqlite backup API）+ events + 本体构建产物 + sha256 清单。
+
+    不含 credentials / .env（秘密带外恢复）。定时用系统 cron / systemd timer
+    调本命令（见运维手册）。
+    """
+    from moss import backup as _bk
+    try:
+        out = _bk.create_backup(out_dir)
+    except _bk.BackupError as e:
+        console.print(f"[red]{e}[/red]")
+        sys.exit(1)
+    import json as _json
+    m = _json.loads((out / _bk.MANIFEST).read_text(encoding="utf-8"))
+    c = m["counts"]
+    console.print(f"[green]✓ 备份完成[/green] {out}")
+    console.print(f"  决策 {c.get('decisions')} · 议题 {c.get('issues')} · 更新 {c.get('updates')} · "
+                  f"审计 {c.get('audit_log')} 行 · schema {m['schema_version']} · {len(m['files'])} 文件")
+
+
+@main.command()
+@click.argument("backup_dir")
+@click.option("--dry-run", is_flag=True, help="只校验与报告，不落库")
+@click.option("--force", is_flag=True, help="覆盖现有库且不确认（跳过占用探测）")
+def restore(backup_dir: str, dry_run: bool, force: bool):
+    """校验清单 → 落库 → 向前迁移 → sanity → 计数比对。校验不过库不动。"""
+    from moss import backup as _bk
+    from moss import auth as _auth
+    actor = "system"
+    try:
+        actor = _auth.load_login(Storage()) or "system"
+    except Exception:
+        pass
+    try:
+        if not dry_run and not force:
+            click.confirm(f"将用 {backup_dir} 覆盖当前工作区治理数据，确认？", abort=True)
+        rep = _bk.restore_backup(backup_dir, force=force, dry_run=dry_run, actor=actor)
+    except _bk.BackupError as e:
+        console.print(f"[red]{e}[/red]")
+        sys.exit(1)
+    if rep.get("dry_run"):
+        console.print(f"[green]✓ 校验通过[/green]（dry-run，库未动）备份于 {rep['manifest_created_at']}"
+                      f" · schema {rep['schema_backup']} · {rep['migrate']}")
+        return
+    console.print(f"[green]✓ 恢复完成[/green] 迁移：{rep['migrate']} · reason_graph：{rep['reason_graph']}")
+    cm, cn = rep["counts_manifest"], rep["counts_now"]
+    for t in ("decisions", "issues", "updates"):
+        flag = "" if cm.get(t) == cn.get(t) else "  [red]不一致[/red]"
+        console.print(f"  {t:10s} 清单 {cm.get(t)} → 现在 {cn.get(t)}{flag}")
+    if not rep["counts_match"]:
+        console.print("[yellow]部分计数与清单不一致（迁移新增表为 None 属正常；其余请核查）[/yellow]")
+
+
 from moss.cli.onto_cmd import onto  # noqa: E402
 main.add_command(onto)
 

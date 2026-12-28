@@ -1,0 +1,49 @@
+{
+  "issues": [
+    {
+      "title": "第三方数据来源合规风险",
+      "description": "第三方数据来源合规风险，个人信息采集范围需法务复核",
+      "severity": "HIGH"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "CDP产品选型与POC方案评审",
+      "raw_statement": "周工负责CDP产品选型与POC"
+    },
+    {
+      "title": "电商渠道数据对接接口联调",
+      "raw_statement": "吴工负责电商渠道数据对接"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "CDP产品选型与POC方案评审",
+      "owner": "周工",
+      "owner_role": null,
+      "domain": "信息技术",
+      "department": "研发中心",
+      "dependency": null,
+      "deadline": "2026-12-10",
+      "raw_statement": "周工负责CDP产品选型与POC，12月10日前完成方案评审"
+    },
+    {
+      "decision_title": "电商渠道数据对接接口联调",
+      "owner": "吴工",
+      "owner_role": null,
+      "domain": "信息技术",
+      "department": "研发中心",
+      "dependency": null,
+      "deadline": "2026-12-20",
+      "raw_statement": "吴工负责电商渠道数据对接，12月20日前完成接口联调"
+    }
+  ],
+  "updates": [
+    {
+      "decision_id": "",
+      "content": "一期数据接入：进度40%",
+      "progress": 40
+    }
+  ],
+  "risks": []
+}

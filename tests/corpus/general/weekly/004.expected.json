@@ -1,0 +1,54 @@
+{
+  "issues": [
+    {
+      "title": "客服人员流动率上升与培训周期拉长",
+      "description": "客服人员流动率上升，新人培训周期拉长，高峰时段接起率承压",
+      "severity": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "上线工单自动分派规则",
+      "raw_statement": "上线工单自动分派规则"
+    },
+    {
+      "title": "组建VIP客户服务专项小组",
+      "raw_statement": "组建VIP客户服务专项小组"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "上线工单自动分派规则",
+      "owner": "周主管",
+      "owner_role": null,
+      "domain": "产品",
+      "department": "客服中心",
+      "dependency": null,
+      "deadline": "2026-12-08",
+      "raw_statement": "周主管负责，12月8日前完成灰度验证"
+    },
+    {
+      "decision_title": "组建VIP客户服务专项小组",
+      "owner": "吴经理",
+      "owner_role": null,
+      "domain": "市场营销",
+      "department": "客服中心",
+      "dependency": null,
+      "deadline": "2026-12-15",
+      "raw_statement": "吴经理负责，12月15日前完成人员到位"
+    }
+  ],
+  "updates": [
+    {
+      "decision_id": "",
+      "content": "完成客服知识库一期上线，覆盖常见问题1200条",
+      "progress": null
+    },
+    {
+      "decision_id": "",
+      "content": "智能质检覆盖率提升至60%，话术违规检出率下降18%",
+      "progress": 60
+    }
+  ],
+  "risks": []
+}

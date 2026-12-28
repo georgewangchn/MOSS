@@ -1,0 +1,57 @@
+{
+  "issues": [
+    {
+      "title": "电子记录系统升级必要性评估",
+      "description": "电子记录系统是否需要升级以满足审计追踪要求，尚未论证，需要进一步调研",
+      "severity": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "数据可靠性（ALCOA）专项整改",
+      "raw_statement": "会议决定开展数据可靠性（ALCOA）专项整改"
+    },
+    {
+      "title": "审计文档自查报告",
+      "raw_statement": "决定完成审计文档自查"
+    },
+    {
+      "title": "委托外部机构GMP模拟审计",
+      "raw_statement": "会议决定委托外部机构开展GMP模拟审计"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "数据可靠性（ALCOA）专项整改",
+      "owner": "质量负责人",
+      "owner_role": "质量负责人",
+      "domain": "合规",
+      "department": null,
+      "dependency": null,
+      "deadline": "2026-12-15",
+      "raw_statement": "质量负责人负责，12月15日前完成整改清单闭环"
+    },
+    {
+      "decision_title": "审计文档自查报告",
+      "owner": "注册事务负责人",
+      "owner_role": "注册事务负责人",
+      "domain": "注册事务",
+      "department": null,
+      "dependency": null,
+      "deadline": "2026-12-10",
+      "raw_statement": "注册事务负责人负责，12月10日前提交自查报告"
+    },
+    {
+      "decision_title": "委托外部机构GMP模拟审计",
+      "owner": "首席运营官",
+      "owner_role": "首席运营官",
+      "domain": "合规",
+      "department": null,
+      "dependency": null,
+      "deadline": "2026-12-08",
+      "raw_statement": "首席运营官审批，12月8日前确定供应商与日程"
+    }
+  ],
+  "updates": [],
+  "risks": []
+}

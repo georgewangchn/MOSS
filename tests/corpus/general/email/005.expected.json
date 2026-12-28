@@ -1,0 +1,23 @@
+{
+  "issues": [],
+  "decisions": [
+    {
+      "title": "数据中心扩容项目",
+      "raw_statement": "申请启动数据中心扩容项目"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "数据中心扩容项目",
+      "owner": "首席技术官",
+      "owner_role": "首席技术官",
+      "domain": "信息技术",
+      "department": null,
+      "dependency": null,
+      "deadline": "2027-01-31",
+      "raw_statement": "由信息技术部首席技术官负责，2027年1月31日前完成扩容上线"
+    }
+  ],
+  "updates": [],
+  "risks": []
+}

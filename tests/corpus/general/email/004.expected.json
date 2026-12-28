@@ -1,0 +1,29 @@
+{
+  "issues": [],
+  "decisions": [
+    {
+      "title": "2027年Q1市场活动计划审批",
+      "raw_statement": "2027年Q1活动计划初稿已完成，请您于2027年1月10日前完成审批"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "2027年Q1市场活动计划审批",
+      "owner": "首席营销官",
+      "owner_role": "首席营销官",
+      "domain": "市场营销",
+      "department": null,
+      "dependency": null,
+      "deadline": "2027-01-10",
+      "raw_statement": "请您于2027年1月10日前完成审批"
+    }
+  ],
+  "updates": [
+    {
+      "decision_id": "",
+      "content": "Q4新品发布会完成全部场地执行，现场到访超预期30%，媒体报道23篇，预算执行率98%",
+      "progress": 100
+    }
+  ],
+  "risks": []
+}

@@ -1,0 +1,54 @@
+{
+  "issues": [
+    {
+      "title": "包装降本方案延期",
+      "description": "新包材打样未通过跌落测试，需二次打样，包装降本方案延期",
+      "severity": "MEDIUM"
+    },
+    {
+      "title": "需结构仿真工程师一名支持替代料强度验证",
+      "description": "需要结构仿真工程师一名支持替代料强度验证",
+      "severity": "LOW"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "BOM替代料认证测试",
+      "raw_statement": "何主管负责BOM替代料认证"
+    },
+    {
+      "title": "物流方案承运商招标",
+      "raw_statement": "孙工负责物流方案优化"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "BOM替代料认证测试",
+      "owner": "何主管",
+      "owner_role": null,
+      "domain": "研发",
+      "department": "研发中心",
+      "dependency": null,
+      "deadline": "2026-12-18",
+      "raw_statement": "何主管负责BOM替代料认证，12月18日前完成首批认证测试"
+    },
+    {
+      "decision_title": "物流方案承运商招标",
+      "owner": "孙工",
+      "owner_role": null,
+      "domain": "供应链",
+      "department": "供应链中心",
+      "dependency": null,
+      "deadline": "2026-12-25",
+      "raw_statement": "孙工负责物流方案优化，12月25日前完成承运商招标"
+    }
+  ],
+  "updates": [
+    {
+      "decision_id": "",
+      "content": "年度降本8%目标：进度60%",
+      "progress": 60
+    }
+  ],
+  "risks": []
+}

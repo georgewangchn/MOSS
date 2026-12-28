@@ -1,0 +1,54 @@
+{
+  "issues": [
+    {
+      "title": "新版监管法规解读分歧待确认口径",
+      "description": "新版监管法规的解读在行业内存在分歧，需与监管部门沟通确认口径",
+      "severity": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "产品年度报告初稿",
+      "raw_statement": "启动产品年度报告撰写"
+    },
+    {
+      "title": "标签说明书更新合规审核",
+      "raw_statement": "推进标签说明书更新"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "产品年度报告初稿",
+      "owner": "注册事务负责人",
+      "owner_role": "注册事务负责人",
+      "domain": "注册事务",
+      "department": "注册部",
+      "dependency": null,
+      "deadline": "2026-12-25",
+      "raw_statement": "注册事务负责人负责，12月25日前完成初稿"
+    },
+    {
+      "decision_title": "标签说明书更新合规审核",
+      "owner": "注册专员",
+      "owner_role": null,
+      "domain": "注册事务",
+      "department": "注册部",
+      "dependency": null,
+      "deadline": "2026-12-20",
+      "raw_statement": "注册专员负责，12月20日前完成合规审核"
+    }
+  ],
+  "updates": [
+    {
+      "decision_id": "",
+      "content": "完成生产工艺变更备案资料提交，获受理",
+      "progress": null
+    },
+    {
+      "decision_id": "",
+      "content": "完成两份补充资料答复（发补回复）递交",
+      "progress": null
+    }
+  ],
+  "risks": []
+}

@@ -1,0 +1,59 @@
+{
+  "issues": [
+    {
+      "title": "装饰装修材料价格上涨致降本方案延期",
+      "description": "装饰装修材料价格上涨，包装降本方案已延期两周，需重新报批",
+      "severity": "MEDIUM"
+    },
+    {
+      "title": "需增补造价工程师两名",
+      "description": "需增补造价工程师两名，12月15日前到位，否则结算工作将滞后",
+      "severity": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "消防验收准备自查与整改",
+      "raw_statement": "赵工负责消防验收准备"
+    },
+    {
+      "title": "室外管网主干管铺设",
+      "raw_statement": "钱工负责室外管网施工统筹"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "消防验收准备自查与整改",
+      "owner": "赵工",
+      "owner_role": null,
+      "domain": "生产",
+      "department": "工程部",
+      "dependency": null,
+      "deadline": "2026-12-31",
+      "raw_statement": "赵工负责消防验收准备，12月31日前完成自查与整改"
+    },
+    {
+      "decision_title": "室外管网主干管铺设",
+      "owner": "钱工",
+      "owner_role": null,
+      "domain": "生产",
+      "department": "工程部",
+      "dependency": null,
+      "deadline": "2026-12-20",
+      "raw_statement": "钱工负责室外管网施工统筹，12月20日前完成主干管铺设"
+    }
+  ],
+  "updates": [
+    {
+      "decision_id": "",
+      "content": "主体结构封顶：进度85%",
+      "progress": 85
+    },
+    {
+      "decision_id": "",
+      "content": "机电安装：进度30%",
+      "progress": 30
+    }
+  ],
+  "risks": []
+}

@@ -1,0 +1,23 @@
+{
+  "issues": [],
+  "decisions": [
+    {
+      "title": "启动2026年度重点供应商现场审计",
+      "raw_statement": "启动2026年度重点供应商现场审计工作"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "启动2026年度重点供应商现场审计",
+      "owner": "张总监",
+      "owner_role": "质量负责人",
+      "domain": "质量",
+      "department": null,
+      "dependency": null,
+      "deadline": "2026-12-04",
+      "raw_statement": "请质量部张总监牵头组建审计小组，本周五（12月4日）前确认审计名单与日程"
+    }
+  ],
+  "updates": [],
+  "risks": []
+}

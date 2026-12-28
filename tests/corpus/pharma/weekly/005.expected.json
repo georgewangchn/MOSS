@@ -1,0 +1,54 @@
+{
+  "issues": [
+    {
+      "title": "医学翻译供应商术语翻译不一致",
+      "description": "医学翻译供应商质量波动，个别术语翻译不一致，需加强术语库约束",
+      "severity": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "文献检索季度汇总",
+      "raw_statement": "完成文献检索季度汇总"
+    },
+    {
+      "title": "个例报告随访质量提升专项抽查复核方案",
+      "raw_statement": "推进个例报告随访质量提升专项"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "文献检索季度汇总",
+      "owner": "药物警戒负责人",
+      "owner_role": "药物警戒负责人",
+      "domain": "药物警戒",
+      "department": "药物警戒部",
+      "dependency": null,
+      "deadline": "2026-12-15",
+      "raw_statement": "药物警戒负责人审核，12月15日前提交"
+    },
+    {
+      "decision_title": "个例报告随访质量提升专项抽查复核方案",
+      "owner": "PV医师",
+      "owner_role": null,
+      "domain": "药物警戒",
+      "department": "药物警戒部",
+      "dependency": null,
+      "deadline": "2026-12-20",
+      "raw_statement": "PV医师负责，12月20日前完成抽查复核方案"
+    }
+  ],
+  "updates": [
+    {
+      "decision_id": "",
+      "content": "个例安全性报告录入及时率保持100%，无漏报",
+      "progress": null
+    },
+    {
+      "decision_id": "",
+      "content": "完成月度信号检测例会纪要与归档",
+      "progress": null
+    }
+  ],
+  "risks": []
+}

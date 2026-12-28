@@ -1,0 +1,54 @@
+{
+  "issues": [
+    {
+      "title": "原料药交期延长三周影响排产",
+      "description": "某原料药供应商交期延长三周，可能影响一月中旬排产，需启动备选评估",
+      "severity": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "工艺验证三批生产及验证报告",
+      "raw_statement": "完成工艺验证三批生产"
+    },
+    {
+      "title": "清洁验证方案修订",
+      "raw_statement": "推进清洁验证方案修订"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "工艺验证三批生产及验证报告",
+      "owner": "生产负责人",
+      "owner_role": "生产负责人",
+      "domain": "GMP生产",
+      "department": "生产中心",
+      "dependency": null,
+      "deadline": "2026-12-22",
+      "raw_statement": "生产负责人负责，12月22日前完成并提交验证报告"
+    },
+    {
+      "decision_title": "清洁验证方案修订",
+      "owner": "车间主任",
+      "owner_role": null,
+      "domain": "GMP生产",
+      "department": "生产中心",
+      "dependency": null,
+      "deadline": "2026-12-15",
+      "raw_statement": "车间主任负责，12月15日前完成"
+    }
+  ],
+  "updates": [
+    {
+      "decision_id": "",
+      "content": "完成三批成品放行审核，无偏差遗留",
+      "progress": null
+    },
+    {
+      "decision_id": "",
+      "content": "完成灌装线年度校准，偏差均在允收范围",
+      "progress": null
+    }
+  ],
+  "risks": []
+}

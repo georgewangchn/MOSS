@@ -1,0 +1,54 @@
+{
+  "issues": [
+    {
+      "title": "动物实验伦理审批延迟两周",
+      "description": "动物实验伦理审批周期比预期长两周，可能影响后续里程碑",
+      "severity": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "IND申报资料药理毒理部分初稿",
+      "raw_statement": "启动IND申报资料撰写"
+    },
+    {
+      "title": "动物实验方案设计评审",
+      "raw_statement": "推进动物实验方案设计"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "IND申报资料药理毒理部分初稿",
+      "owner": "药物研发负责人",
+      "owner_role": "药物研发负责人",
+      "domain": "研发",
+      "department": "研发中心",
+      "dependency": null,
+      "deadline": "2026-12-18",
+      "raw_statement": "药物研发负责人负责，12月18日前完成药理毒理部分初稿"
+    },
+    {
+      "decision_title": "动物实验方案设计评审",
+      "owner": "研究组长",
+      "owner_role": null,
+      "domain": "研发",
+      "department": "研发中心",
+      "dependency": null,
+      "deadline": "2026-12-12",
+      "raw_statement": "研究组长负责，12月12日前完成方案评审"
+    }
+  ],
+  "updates": [
+    {
+      "decision_id": "",
+      "content": "完成候选化合物PCC-2026系列体外活性筛选，优选率符合预期",
+      "progress": null
+    },
+    {
+      "decision_id": "",
+      "content": "完成同靶点竞品文献调研报告",
+      "progress": null
+    }
+  ],
+  "risks": []
+}

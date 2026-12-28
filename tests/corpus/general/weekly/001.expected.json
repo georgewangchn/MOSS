@@ -1,0 +1,18 @@
+{
+  "issues": [
+    {"title": "第三方短信通道延迟升高", "description": "第三方短信通道延迟升高，尚未定位原因，可能影响验证码业务", "severity": "MEDIUM"}
+  ],
+  "decisions": [
+    {"title": "新版搜索引擎上线生产环境", "raw_statement": "上线新版搜索引擎到生产环境"},
+    {"title": "移动端推送服务重构方案评审", "raw_statement": "启动移动端推送服务重构"}
+  ],
+  "assignments": [
+    {"decision_title": "新版搜索引擎上线生产环境", "owner": "李工", "owner_role": null, "domain": "研发", "department": "研发中心", "dependency": null, "deadline": "2026-11-28", "raw_statement": "李工负责，11月28日前完成"},
+    {"decision_title": "移动端推送服务重构方案评审", "owner": "王工", "owner_role": null, "domain": "研发", "department": "研发中心", "dependency": null, "deadline": "2026-12-10", "raw_statement": "王工负责，12月10日前完成方案评审"}
+  ],
+  "updates": [
+    {"decision_id": "", "content": "完成新版搜索引擎的核心索引重构，进度已达80%，性能基准测试通过", "progress": 80},
+    {"decision_id": "", "content": "完成支付网关灰度发布的准备环境搭建", "progress": null}
+  ],
+  "risks": []
+}

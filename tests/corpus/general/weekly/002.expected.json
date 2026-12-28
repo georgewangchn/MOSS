@@ -1,0 +1,18 @@
+{
+  "issues": [
+    {"title": "主控芯片交期延长四周", "description": "主控芯片交期再次延长四周，高风险，可能影响一季度排产", "severity": "HIGH"}
+  ],
+  "decisions": [
+    {"title": "结构件二供导入认证", "raw_statement": "完成结构件二供导入认证"},
+    {"title": "采购成本年度降本目标收口报告", "raw_statement": "推进采购成本年度降本目标收口"}
+  ],
+  "assignments": [
+    {"decision_title": "结构件二供导入认证", "owner": "张主管", "owner_role": null, "domain": "供应链", "department": "采购中心", "dependency": null, "deadline": "2026-12-05", "raw_statement": "张主管负责，12月5日前完成现场审核"},
+    {"decision_title": "采购成本年度降本目标收口报告", "owner": "陈经理", "owner_role": null, "domain": "供应链", "department": "采购中心", "dependency": null, "deadline": "2026-12-20", "raw_statement": "陈经理牵头，12月20日前提交降本报告"}
+  ],
+  "updates": [
+    {"decision_id": "", "content": "完成年度框架供应商的季度评价汇总，整体交付达标率96%", "progress": null},
+    {"decision_id": "", "content": "完成电子料现货急采三批，保障产线连续生产", "progress": null}
+  ],
+  "risks": []
+}

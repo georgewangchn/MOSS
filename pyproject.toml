@@ -60,6 +60,7 @@ moss = [
     "resources/ontology/*.md",
     "resources/ontology/schema/*.json",
     "resources/ontology/schema/*.yaml",
+    "skills/*/SKILL.md",
     "web/static/*",
 ]
 

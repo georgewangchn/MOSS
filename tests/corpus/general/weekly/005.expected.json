@@ -1,0 +1,54 @@
+{
+  "issues": [
+    {
+      "title": "装卸区叉车数量不足",
+      "description": "装卸区叉车数量不足，影响出入库效率，可能导致成品发货延迟",
+      "severity": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "车间5S整改验收",
+      "raw_statement": "车间5S整改验收"
+    },
+    {
+      "title": "精益生产试点线扩展方案",
+      "raw_statement": "推进精益生产试点线扩展"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "车间5S整改验收",
+      "owner": "孙厂长",
+      "owner_role": null,
+      "domain": "生产",
+      "department": "生产中心",
+      "dependency": null,
+      "deadline": "2026-12-10",
+      "raw_statement": "孙厂长负责，12月10日前完成"
+    },
+    {
+      "decision_title": "精益生产试点线扩展方案",
+      "owner": "郑工",
+      "owner_role": null,
+      "domain": "生产",
+      "department": "生产中心",
+      "dependency": null,
+      "deadline": "2026-12-25",
+      "raw_statement": "郑工负责，12月25日前完成扩展方案"
+    }
+  ],
+  "updates": [
+    {
+      "decision_id": "",
+      "content": "产线OEE提升至82%，达到年度目标",
+      "progress": null
+    },
+    {
+      "decision_id": "",
+      "content": "完成设备年度保养计划，无计划外停机",
+      "progress": null
+    }
+  ],
+  "risks": []
+}

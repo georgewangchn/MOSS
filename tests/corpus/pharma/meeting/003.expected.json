@@ -1,0 +1,57 @@
+{
+  "issues": [
+    {
+      "title": "上市后安全性研究外包CRO的可行性",
+      "description": "上市后安全性研究是否外包给CRO，尚未决定，需要进一步调研",
+      "severity": "MEDIUM"
+    }
+  ],
+  "decisions": [
+    {
+      "title": "更新定期安全性更新报告（PSUR）",
+      "raw_statement": "会议决定更新定期安全性更新报告（PSUR）"
+    },
+    {
+      "title": "肝功能异常信号优先评价",
+      "raw_statement": "决定对肝功能异常信号开展优先评价"
+    },
+    {
+      "title": "全员药物警戒培训",
+      "raw_statement": "会议决定组织全员药物警戒培训"
+    }
+  ],
+  "assignments": [
+    {
+      "decision_title": "更新定期安全性更新报告（PSUR）",
+      "owner": "药物警戒负责人",
+      "owner_role": "药物警戒负责人",
+      "domain": "药物警戒",
+      "department": null,
+      "dependency": null,
+      "deadline": "2026-12-31",
+      "raw_statement": "药物警戒负责人负责，12月31日前提交"
+    },
+    {
+      "decision_title": "肝功能异常信号优先评价",
+      "owner": "药物警戒负责人",
+      "owner_role": "药物警戒负责人",
+      "domain": "药物警戒",
+      "department": null,
+      "dependency": null,
+      "deadline": "2027-01-20",
+      "raw_statement": "药物警戒负责人牵头，2027年1月20日前完成评价报告"
+    },
+    {
+      "decision_title": "全员药物警戒培训",
+      "owner": "质量负责人",
+      "owner_role": "质量负责人",
+      "domain": "质量",
+      "department": null,
+      "dependency": null,
+      "deadline": "2026-12-15",
+      "raw_statement": "质量负责人组织，12月15日前完成首次培训"
+    }
+  ],
+  "updates": [],
+  "risks": []
+}
