@@ -26,9 +26,18 @@ def _save_state():
     f.write_text(json.dumps(_active_skills, ensure_ascii=False))
 
 
+# 无 state 文件（新工作区）时的默认激活集：default + 4 个场景技能，
+# 使 match_skill 的关键词自动选择开箱即用；用户可用 active_skills.json
+# 或 remove_skill 收敛。有 state 文件则以文件为准（老用户不受影响）。
+_DEFAULT_ACTIVE = ["default", "weekly-report", "email", "meeting-minutes", "project-report"]
+
+
 def _load_state():
     global _active_skills
     f = _get_state_file()
+    if not f.exists():
+        _active_skills = list(_DEFAULT_ACTIVE)
+        return
     if f.exists():
         try:
             import json
@@ -97,6 +106,9 @@ def _parse_skill_md(filepath: Path) -> Optional[Skill]:
       ## Extraction Rules → skill.extraction_rules
       ## Domain Knowledge → appended to extraction_rules
       ## Examples → used as section_hint for the LLM
+
+    Frontmatter 必须带 `type: governance-extraction` 标记（治理抽取技能的
+    注册过滤条件，防止把非治理技能误注册进抽取链）。
     """
     import re
     content = filepath.read_text(encoding="utf-8")
@@ -114,6 +126,9 @@ def _parse_skill_md(filepath: Path) -> Optional[Skill]:
     if not isinstance(fm, dict):
         return None
 
+    if str(fm.get("type", "")) != "governance-extraction":
+        return None
+
     name = str(fm.get("name", ""))
     if not name:
         return None
@@ -127,7 +142,8 @@ def _parse_skill_md(filepath: Path) -> Optional[Skill]:
     else:
         tags = []
 
-    sections = re.split(r"\n## ", body)
+    # (?:^|\n)：首个 "## 标题" 紧贴 body 开头（无前置换行）也能切分
+    sections = re.split(r"(?:^|\n)## ", body)
     system_prompt = ""
     extraction_rules = ""
     domain_knowledge = ""
@@ -267,147 +283,13 @@ def _match_project(skill: Skill, doc: str) -> bool:
 
 
 # ═══════════════════════════════════════════════════════════════
-# Built-in Skills
+# Bundled skills（磁盘 SKILL.md，M2 #26）
 # ═══════════════════════════════════════════════════════════════
+# 历史上 5 个内置技能以 Python register() 硬编码；现迁移为随包分发的
+# src/moss/skills/<name>/SKILL.md（提示词同文），加载来源唯一（磁盘同名
+# 会跳过内置注册的旧规则已无意义——内置注册已删除）。用户自定义技能放
+# <workspace>/data/skills/<name>/SKILL.md，同一解析器、同一过滤条件。
+# import 时即加载：web 路径不显式调 load_skills_from_disk()，CLI 的显式
+# 调用幂等（第二次返回 0）。
 
-register(Skill(
-    name="default",
-    description="通用提取 — 适用于任意企业文本",
-    tags=["universal"],
-    system_prompt="""You are MOSS Parser for Chinese enterprise documents.
-Extract governance objects from business text (meeting minutes, reports, emails, work plans).
-
-YOUR JOB IS EXTRACTION ONLY — not validation:
-- Capture EVERY decision mentioned in the text, even if it lacks owner/deadline.
-- Missing fields (owner=null, deadline=null) are EXPECTED from vague documents.
-- The system will flag gaps separately; follow-up text will fill them in.
-- DO NOT skip an item just because it has no owner. If the text says "推进XX", extract it.
-
-WHAT TO EXTRACT:
-- decisions: action items, resolutions, tasks — each numbered item or explicit "to-do" statement
-- issues: problems, blockers, risks — things that need attention but are not yet assigned
-- assignments: who is responsible for what — "XXX负责", "由XXX牵头", "责任人：XXX"
-- updates: progress reports on existing work — "已完成", "进行中", "下周计划"
-- risks: explicit risk items with severity if stated
-
-CRITICAL RULES:
-- Each meeting conclusion item (1. 2. 3.) is a SEPARATE decision — ALWAYS extract all of them
-- "尽快推进XX" → decision, owner=null UNLESS owner is explicitly named
-- "加强XX"/"依法XX"/"落实XX"/"汇报XX" → ALL are decisions, extract them
-- "XX负责" → decision + assignment with owner AND department
-- "X月X日前" → deadline in ISO format YYYY-MM-DD
-- Output strict JSON only. No markdown, no explanations.
-- DO NOT hallucinate missing fields. owner=null unless explicitly named.""",
-))
-
-
-register(Skill(
-    name="weekly-report",
-    description="中文企业周报 — 按部门/章节提取决策、进展、风险",
-    tags=["report", "weekly", "chinese"],
-    system_prompt="""You are MOSS Parser specialized in CHINESE CORPORATE WEEKLY REPORTS.
-
-A Chinese weekly report typically follows this structure:
-- # 本周周报 (weekly report header)
-- ## 部门名 (department sections: 销售部, 研发部, 采购部, etc.)
-- Each section contains: 本周完成 (completed), 下周计划 (planned), 风险/问题 (risks)
-
-EXTRACTION RULES for weekly reports:
-1. Each departmental section may contain MULTIPLE decisions
-2. "下周计划" items → decisions (action items for next week)
-3. "风险/问题" items → issues + risks
-4. "本周完成" items → updates (progress reports on existing decisions)
-5. Owner is usually mentioned as "XXX负责" or "负责人：XXX"
-6. Deadlines appear as "截止日期", "deadline", "需在X前完成"
-7. Progress indicators: "完成X%", "进行中", "已完成", "待启动"
-8. Department = the section header (e.g., "销售部门" → department: "销售中心")
-
-Output strict JSON only. Extract ALL governance objects mentioned.""",
-    section_hint="This is one section of a weekly report. Focus on this section's department/topic.",
-    extraction_rules="Extract decisions from '下周计划'. Extract issues from '风险/问题'. Extract updates from '本周完成'.",
-))
-
-
-register(Skill(
-    name="email",
-    description="企业邮件 — 提取邮件头、正文、转发线索中的治理对象",
-    tags=["email", "communication"],
-    system_prompt="""You are MOSS Parser specialized in CORPORATE EMAILS.
-
-Corporate emails have this structure:
-- Headers: From, To, CC, Subject, Date
-- Body: main message content
-- Signature block (ignore for extraction)
-- Thread: previous messages below, marked with ">" or "---Original Message---"
-
-EXTRACTION RULES for emails:
-1. Subject line often contains the decision summary
-2. CC list → potential additional stakeholders
-3. Action items are often phrased as "请XXX", "需要XXX", "请尽快"
-4. Deadlines appear as "本周五前", "下周一", "3天内"
-5. Email sender is usually the decision owner unless someone else is delegated
-6. Inline replies may contain progress updates on previously discussed decisions
-7. Attachments mentioned → note as potential evidence sources
-
-Output strict JSON only. Extract ALL governance objects mentioned.""",
-    section_hint="This is one part of an email thread. Focus on what THIS message adds to the conversation.",
-    extraction_rules="Sender is default owner unless explicitly delegated. Check CC for stakeholders. Thread replies contain updates.",
-))
-
-
-register(Skill(
-    name="meeting-minutes",
-    description="会议纪要 — 提取议题、决议、行动项、责任人",
-    tags=["meeting", "minutes"],
-    system_prompt="""You are MOSS Parser specialized in MEETING MINUTES.
-
-Meeting minutes typically contain:
-- 会议主题 (meeting topic)
-- 参会人员 (attendees) → potential owners/stakeholders  
-- 议题列表 (agenda items) → issues
-- 决议 (resolutions) → decisions
-- 行动项 (action items) → decisions with owners
-- 下一步 (next steps) → future decisions
-
-EXTRACTION RULES for meeting minutes:
-1. Each agenda item → 1 issue
-2. Each resolution → 1 decision (status: OPEN)
-3. Each action item with "XXX负责" → 1 decision with owner assigned
-4. Action items with "期限/截止" → decision with deadline
-5. "会议决定" or "决议" sections → decisions
-6. Attendees listed as "参会人：XXX, YYY" → candidate owners
-7. "遗留问题" or "待跟进" → issues with high severity
-
-Output strict JSON only. Extract ALL governance objects mentioned.""",
-    section_hint="This is a section of meeting minutes. Focus on decisions and action items assigned in this section.",
-    extraction_rules="Each action item = 1 decision. 'XXX负责' = owner. '期限: X' = deadline. Attendees = candidate owners.",
-))
-
-
-register(Skill(
-    name="project-report",
-    description="项目报告 — 提取里程碑、任务、风险、资源需求",
-    tags=["project", "report"],
-    system_prompt="""You are MOSS Parser specialized in PROJECT REPORTS.
-
-Project reports contain:
-- 项目概述 (project overview)
-- 里程碑进度 (milestone progress) → decisions with progress
-- 任务列表 (task list) → individual decisions
-- 风险登记 (risk register) → risks
-- 资源需求 (resource needs) → issues
-- 关键路径 (critical path) → high-priority decisions
-
-EXTRACTION RULES for project reports:
-1. Each milestone → 1 decision (progress from milestone status)
-2. Each task with owner → 1 decision with assignment
-3. "高风险" items → decisions with risk_level="HIGH"
-4. "阻塞" or "blocked" items → decisions with status="BLOCKED"
-5. "延期" items → issues with severity="HIGH"
-6. Resource requests → issues
-7. Key dates → deadlines for decisions
-
-Output strict JSON only. Extract ALL governance objects mentioned.""",
-    section_hint="This is a section of a project report. Focus on tasks, milestones, and risks specific to this section.",
-    extraction_rules="Milestones = decisions with progress. Blocked items = decisions status=BLOCKED. '高风险' = risk_level=HIGH.",
-))
+load_skills_from_disk()

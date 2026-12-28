@@ -245,13 +245,13 @@ def load_demo_seed(storage: "Storage | None" = None):
     storage = storage or Storage()
     graph = GovernanceGraph()
 
-    from datetime import datetime
+    from moss.models import parse_dt as _parse_dt
 
     def _dt(val):
         if not val:
             return None
         try:
-            return datetime.fromisoformat(val)
+            return _parse_dt(val)  # 无偏移 → 工作区时区（aware）
         except (ValueError, TypeError):
             return None
 

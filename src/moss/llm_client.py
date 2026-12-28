@@ -5,17 +5,74 @@ Supports Ollama (default, local) and any OpenAI-compatible endpoint.
 
 This replaces the scattered httpx.Client / ChatOpenAI initialization
 across extractor.py, intent_agent.py, and agent_extractor.py.
+
+出网拦截（M5 #35）：``assert_egress()`` 在进程首次使用 LLM 前执行一次
+（CLI serve/daemon/ingest/eval 启动时 + LLMClient 构造 + AgentExtractor 构造
+都会触发）。MOSS_LLM_EGRESS=deny 时 LLM_API_URL 主机不在允许列表 →
+SystemExit（fail-closed）。结果进程内缓存——运行中改环境不生效，需重启。
 """
 
+import ipaddress
 import json
+import logging
 import re
 import sys
 import time
 from typing import Optional
+from urllib.parse import urlparse
 
 import httpx
 
 from moss.config import get_config
+
+_logger = logging.getLogger("moss.llm_client")
+
+
+def _metrics():
+    from moss import metrics
+    return metrics
+
+
+# ── 出网守卫（M5 #35）───────────────────────────────────────
+
+# 无需配置即允许的本地主机
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1", "host.docker.internal"}
+
+_egress_checked = False
+
+
+def _is_private_ip(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(host).is_private
+    except ValueError:
+        return False
+
+
+def assert_egress() -> None:
+    """LLM 出网守卫：deny 档下 URL 指向非本地/非允许主机 → SystemExit。
+
+    幂等（进程内只真正检查一次）；检查不通过直接退出进程，消息给出
+    当前档位、违规主机与允许列表——不静默降级到别的端点。
+    """
+    global _egress_checked
+    if _egress_checked:
+        return
+    cfg = get_config()
+    if cfg.llm.egress != "deny":
+        _egress_checked = True
+        return
+    host = (urlparse(cfg.llm.api_url).hostname or "").lower()
+    allow = _LOCAL_HOSTS | {h.lower() for h in cfg.llm.allow_hosts}
+    if host in allow or host.endswith(".local") or _is_private_ip(host):
+        _egress_checked = True
+        return
+    raise SystemExit(
+        f"[EGRESS] MOSS_LLM_EGRESS=deny 但 LLM_API_URL 指向 {host}；"
+        f"当前档 MOSS_LLM_PROFILE={cfg.llm.profile}。"
+        f"允许：{sorted(allow)}（含 .local / 私网 IP）。"
+        f"修正：改用本地模型（ollama/vllm 档），或把主机加入 MOSS_LLM_ALLOW_HOSTS，"
+        f"或显式 MOSS_LLM_EGRESS=allow（需安全评审批准）。重启后生效。"
+    )
 
 
 class LLMClient:
@@ -27,6 +84,7 @@ class LLMClient:
 
     def __init__(self, api_url: Optional[str] = None, api_key: Optional[str] = None,
                  model: Optional[str] = None, timeout: float = 60.0):
+        assert_egress()  # M5 #35：首次构造 LLM 客户端即执行出网守卫
         cfg = get_config()
         self.api_url = api_url or cfg.llm.api_url
         self.api_key = api_key or cfg.llm.api_key
@@ -49,10 +107,12 @@ class LLMClient:
         }
 
         t0 = time.time()
-        print(f"[LLMClient] Calling {self.api_url} model={self.model}...", file=sys.stderr)
+        _logger.info("llm.call url=%s model=%s", self.api_url, self.model)
         response = self._client.post(self.api_url, json=payload, headers=headers)
         t1 = time.time()
-        print(f"[LLMClient] Response {response.status_code} in {t1-t0:.1f}s", file=sys.stderr)
+        _logger.info("llm.response status=%s seconds=%.1f", response.status_code, t1 - t0)
+        _metrics().observe("moss_extraction_seconds", {"result": "ok" if response.status_code < 400 else "failed"}, t1 - t0)
+        _metrics().inc("moss_extraction_total", {"result": "ok" if response.status_code < 400 else "failed"})
 
         response.raise_for_status()
         data = response.json()

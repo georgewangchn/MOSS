@@ -250,6 +250,8 @@ def _log(msg: str, error: bool = False, trace: bool = False):
 
 class AgentExtractor:
     def __init__(self, skill: Skill | str | None = None):
+        from moss.llm_client import assert_egress
+        assert_egress()  # M5 #35：LangGraph 路径不建 LLMClient，守卫在此挂
         if isinstance(skill, str):
             skill = get_skill(skill) or get_skill("default")
         self.skill = skill if skill is not None else get_skill("default")  # type: ignore[assignment]
@@ -511,7 +513,8 @@ class AgentExtractor:
                         d.domain = a["domain"]
                     if a.get("deadline"):
                         try:
-                            d.deadline = datetime.fromisoformat(str(a["deadline"]))
+                            from moss.models import parse_dt
+                            d.deadline = parse_dt(str(a["deadline"]))
                         except (ValueError, TypeError):
                             pass
                     graph.assignments.append(Assignment(
