@@ -45,7 +45,9 @@ moss demo      # 加载预置种子数据，立即体验完整治理流程
 moss serve     # 启动 Web 驾驶舱 → http://localhost:8000
 ```
 
-无 LLM、无 Java 照样能跑（自动降级）。
+无 LLM、无 Java 照样能跑（自动降级）。LLM 缺省指向本机 Ollama（`MOSS_LLM_PROFILE=ollama`，`localhost:11434`），零配置可起；接内网 vLLM 或云 API 见 [`.env.example`](.env.example) 三档说明。
+
+**生产部署**（离线包 / 容器，镜像自带 JRE 或 slim 降级变体）：`bash scripts/bundle.sh` 打 `dist/moss-offline-<ver>.tar.gz` → 客户机断网 `bash install.sh`；手册见 [`docs/客户文档/`](docs/客户文档/)。
 
 ---
 
@@ -82,6 +84,10 @@ moss compile             # 岗位越权作为治理检查项进入报告
 | 🧠 | **推理机裁判** | 「治理完备」「岗位越权」被形式化为 OWL 等价类，HermiT 自动归类，零人工打标签 |
 | 🏢 | **分层组织本体** | 通用岗位层 + 行业原型层（药企/医院/电池/互联网医疗），岗位职责覆盖判定、行业特化语义随原型切换 |
 | 🤖 | **LLM 只做提取** | LangGraph Agent 把周报/纪要/邮件抽成结构化决策，词汇表注入抽取契约，推理裁判权始终在推理机 |
+| ✅ | **人工确认环** | 抽取结果先进待确认队列（`/inbox` 或 `moss review`），人采纳 / 修改 / 驳回后才入图；采纳写字段级来源标注（LLM / 人工 + 确认人）——「这个截止日是谁给的」可回答 |
+| 📜 | **字段级审计** | 每次改动的旧值 / 新值 / 主体 / 原因与业务写同事务；哈希链防篡改，`moss audit verify` 一键校验 |
+| 🔐 | **角色与范围** | 四内建角色（治理管理员 / 决策负责人 / 部门管理者 / 只读审计）；每个 API 路由一个鉴权执行位——漏声明即启动失败 |
+| 📦 | **交付与运维** | 容器 / 离线包、LLM 三档 + 出网拦截（deny 档公网 URL 启动即拒）、备份恢复（哈希校验 + 拒降级）、`/api/health` `/api/metrics`、`moss doctor` 体检 |
 | 🔌 | **零侵入接入** | 邮件(IMAP) / 文档(Docx/PDF) / CLI / Web，不改造任何现有系统 |
 | 🛡️ | **开箱降级** | 无 Java、无 LLM 也能跑；推理降级由**同一份本体 DSL** 派生，不漂移 |
 | ⚖️ | **双向治理** | 既向下问责，也向上追溯——上级的支持责任同样超期告警、自动升级 |
@@ -98,7 +104,8 @@ flowchart TD
     Reason["🧠 HermiT 本体推理 · OWL 2 DL<br/>23 个定义类：治理完备 · 岗位对齐 · 行业特化 · 依赖传播"]
     Fallback["🐍 纯 Python 等价规则<br/>由同一份本体 DSL 派生"]
 
-    Input --> Extract --> Runtime --> Reason
+    Input --> Extract --> Pending["✅ 确认环 · 待确认暂存<br/>人不点头，图不变 · 字段级来源标注"]
+    Pending -- "人工采纳 / 修改 / 驳回" --> Runtime --> Reason
     Reason -. "无 Java 降级" .-> Fallback
 ```
 
@@ -109,11 +116,13 @@ flowchart TD
 
 | 级别 | 严重度 | 规则 |
 |:----:|:------:|------|
-| **P0** | 🔴 紧急 | `Governed`（owner + deadline + update）∧ 距截止不足 8 整天 ∧ risk=HIGH |
+| **P0** | 🔴 紧急 | `Governed`（owner + deadline + update）∧ 距截止 ≤ `p0_window_days`（缺省 7 天）∧ risk=HIGH |
 | **P1** | 🟠 高 | `Governed`（治理完备，全部检查通过） |
 | **P2** | 🟡 中 | hasOwner + hasDeadline（缺进展更新） |
 | **P3** | 🟢 低 | hasOwner（缺截止日期） |
 | **P4** | ⚪ 待处理 | 无负责人 / 已完成 |
+
+规则本身也在 DSL 里（`rules.priority`，首条命中即返回；无命中报错不静默）；阈值在 `params:` 段（`p0_window_days` / `stale_days` / `poll_interval_s`）——客户按制度改阈值不必改代码，改动受 `moss onto` 版本化治理。HermiT 与 pure-Python fallback 调用**同一份**规则评估，不漂移。
 
 </details>
 
@@ -185,6 +194,8 @@ moss onto conformance [--json]   # 符合性自证报告（18 条款，core + go
 moss org list / show <id>        # 组织词汇表：原型列表 / 岗位职责树
 ```
 
+除概念 / 属性 / 定义类外，**治理参数**（`params:`：P0 窗口、停滞阈值、轮询间隔）与**优先级 / 停滞规则**（`rules:`，条件是本体表达式，可引用定义类）也在 DSL 里——改制度改 DSL，不改代码。
+
 > **为什么用 DSL 而非手写 `.owl`**：本体由 LLM 生成时，带空白节点的 Turtle 既易错又难 review；带 JSON Schema 的 DSL 在生成那一刻被约束，且天然可 diff、可 PR。版本化已实现（SQLite 内容寻址版本库），Branch / Merge 为下一增量。协议契约见 [`PROTOCOL.md`](src/moss/resources/ontology/PROTOCOL.md)。
 
 ---
@@ -198,18 +209,21 @@ moss org list / show <id>        # 组织词汇表：原型列表 / 岗位职责
 - **看板 + 告警** — 决策列表（按优先级排序、风险指示）+ 编译错误 / 治理警告 / 活跃告警
 - **本体面板** — HermiT 推理状态（治理完备 / 需关注 / 需处理）、P0–P4 优先级分布
 - **日志** — 事件时间线，SSE 实时推送 + 历史回放，CLI / Web 操作实时同步
+- **确认收件箱** — `/inbox`：待确认抽取条目（原文、字段可改、岗位命中 / 疑似重复高亮、一键采纳 / 驳回 / 批量采纳），登录会话作确认人
 
 <details>
 <summary><b>降级策略</b></summary>
 
 | 组件 | 完整模式 | 降级模式 |
 |------|----------|----------|
-| LLM | 云端 API / 本地 Ollama | 无 LLM 模式（demo 用预置数据） |
+| LLM | 三档：本地 Ollama / 内网 vLLM / 云 API | 无 LLM 模式（抽取停止，治理库不受影响；不产生空决策） |
 | 推理 | HermiT Tableau（需 Java 11+） | 纯 Python 等价规则（由**同一份本体 DSL** 派生） |
 | 提取 | LangGraph Agent 并行 | Extractor 单线程分段（组织词汇表注入保持一致） |
 | 原型 | `MOSS_ARCHETYPE` 行业语义 | 不设置 = 通用治理模式（行业类静默，通用岗位层仍生效） |
 
 降级后功能零损失，仅丢失形式化保证与并行加速。
+
+LLM 出网受档位约束：`ollama` / `vllm` 档缺省 `MOSS_LLM_EGRESS=deny`——`LLM_API_URL` 指向公网主机时进程启动即拒（fail-closed），需显式 `allow` 或加 `MOSS_LLM_ALLOW_HOSTS` 白名单；运行中改环境不生效（需重启）。
 
 </details>
 
@@ -220,7 +234,14 @@ moss org list / show <id>        # 组织词汇表：原型列表 / 岗位职责
 | 命令 | 说明 |
 |------|------|
 | `moss init` · `demo` | 初始化工作区（含公司原型选择）/ 加载演示数据 |
-| `moss ingest <file>` | 从文件提取决策（.txt/.md/.docx/.pdf），`-` 从 stdin |
+| `moss ingest <file>` | 从文件提取（.txt/.md/.docx/.pdf，`-` 从 stdin）→ **默认进待确认队列**；`--direct` 治理管理员直入图 |
+| `moss review list · show · approve · reject · batch` | 确认环：核对原文与字段、改字段后采纳（`--set owner=… deadline=…`）、驳回、高置信批量采纳 |
+| `moss user add · role set/rm/list · disable` · `login` · `logout` | 用户与角色（治理管理员 / 决策负责人 / 部门管理者 / 只读审计）与登录会话 |
+| `moss audit show <id> · list · verify` | 字段级审计：谁改了什么（旧值 / 新值 / 原因）；`verify` 校验哈希链 |
+| `moss eval [语料目录]` | 抽取准确率：字段级 P / R / F1 + 错误样本清单（报告入 `docs/eval/`） |
+| `moss backup · restore` | 在线一致快照（manifest + sha256）；恢复先校验、拒降级、向前迁移 |
+| `moss doctor` | 一次性体检：数据目录 / 磁盘 / DB / 审计链 / 推理路径 / LLM / 技能 / 收件箱 |
+| `moss skills list · load · remove` | 场景抽取技能（5 个内置，磁盘 SKILL.md 零代码扩展） |
 | `moss amend <id> --owner-role … --domain …` | 修改决策属性（含岗位/业务域） |
 | `moss connect email` · `daemon` | 配置邮件接入（IMAP）/ 守护进程定时拉取 |
 | `moss compile` | 编译检查（完备性 + 岗位越权 + 未注册岗位） |
@@ -243,12 +264,19 @@ moss org list / show <id>        # 组织词汇表：原型列表 / 岗位职责
 - [x] 12 治理场景 × 多轮会议/邮件交互模拟测试套件
 - [x] 分层组织本体：通用岗位层 + 4 行业原型 + 岗位职责对齐推理
 - [x] GitHub Actions CI — 6 作业矩阵（Python 3.10/3.12 × HermiT/fallback × agent/无 langchain）+ 本体 DSL 静态检查
+- [x] **抽取确认环 + 最小认证** — 待确认暂存区 / 收件箱 / `moss review`；确认人 = 认证主体；字段级来源标注
+- [x] **真实语料回归集** — 30 份标注语料 + `moss eval` 字段级 P / R / F1（公开 / 脱敏语料待补）
+- [x] **治理参数与规则外置到 DSL** — `params:` / `rules:`，HermiT 与 fallback 同源评估
+- [x] **推理结果缓存** — 指纹缓存（分钟桶），驾驶舱轮询零开销
+- [x] **审计 / 权限 / 备份 / 可观测** — 字段级审计 + 哈希链、四角色 RBAC、备份恢复、`/api/health` `/api/metrics`、`moss doctor`
+- [x] **容器与离线交付** — Dockerfile（含 JRE / slim）、离线包与安装脚本、LLM 三档 + 出网拦截
 - [ ] **Branch / Merge** — 本体版本库分支模型
 - [ ] **更多行业原型** — 金融银行 / 教育K12 / 物流供应链（纯 YAML 词汇数据，零代码）
 - [ ] **Web 驾驶舱组织面板** — 错配决策可视化标记
-- [ ] **真实语料回归集** — 会议纪要/周报语料库驱动抽取-判定链路准确率度量
-- [ ] **rules: 外置** — 优先级/完备性规则从 Python 迁入 DSL（协议增量）
+- [ ] **多租户隔离** — 租户列 + 按租户裁剪取图（待客户形态确认）
+- [ ] **IM 纪要接入** — 飞书 / 企微 / 钉钉 source 适配器（选型待定）
 - [ ] **dependsOn 传递性** — 属性特征语法（间接依赖链传播）
+- [ ] **SSO（OIDC）** · **CI 质量门禁**（ruff / mypy / 覆盖率阈值）
 
 > Roadmap 项欢迎认领——见[贡献](#-贡献)。
 
@@ -260,7 +288,7 @@ Issue / PR 均欢迎。开发环境与规范见 [CONTRIBUTING.md](CONTRIBUTING.m
 
 ```bash
 pip install -e ".[agent,dev]"
-pytest                                              # 46 个测试，含 HermiT 等价哨兵
+pytest                                              # 156 个测试（9 个模块），含 HermiT 等价哨兵
 moss onto conformance                               # 协议符合性须全绿
 ```
 
@@ -276,8 +304,13 @@ moss onto conformance                               # 协议符合性须全绿
 | [`TRADEMARK.md`](TRADEMARK.md) | MOSS 名称使用指引 |
 | [`src/moss/resources/ontology/PROTOCOL.md`](src/moss/resources/ontology/PROTOCOL.md) | OntologyOps Ontology Repo 协议契约（MOSS 为参考实现） |
 | [`src/moss/resources/ontology/moss.onto.yaml`](src/moss/resources/ontology/moss.onto.yaml) | 本体 DSL + 组织词汇表（唯一事实源） |
-| [`tests/test_scenarios.py`](tests/test_scenarios.py) | 14 个治理场景模拟（每场景 5-8 轮会议/邮件交互） |
-| [`.env.example`](.env.example) | 全部配置项说明 |
+| [`tests/test_scenarios.py`](tests/test_scenarios.py) | 12 个治理场景模拟（每场景 5-8 轮会议/邮件交互） |
+| [`docs/客户文档/`](docs/客户文档/) | 安装 / 运维 / 安全 / 管理员四手册（面向客户角色） |
+| [`docs/研发方案/`](docs/研发方案/) | 客户交付研发方案（39 能力点对账 + M1–M5 子方案与开发实录） |
+| [`docs/技能自定义格式.md`](docs/技能自定义格式.md) | 自定义抽取技能（`SKILL.md`）格式与示例 |
+| [`CHANGELOG.md`](CHANGELOG.md) | 变更日志（Keep a Changelog） |
+| [`tests/corpus/`](tests/corpus/) | 30 份标注抽取语料（general 20 + pharma 10） |
+| [`.env.example`](.env.example) | 全部配置项说明（含 LLM 三档） |
 
 ---
 
@@ -308,7 +341,7 @@ MOSS 的回答——**把决策变成可追踪、可验证、可持续执行的�
 
 ## 🧪 技术栈
 
-`owlready2 + HermiT`（OWL 2 DL Tableau） · `LangGraph`（多步 LLM 编排） · `FastAPI + SSE` · `Click + Rich`（CLI） · `Pydantic` · `SQLite`（WAL） · `rdflib`（Turtle 导出）
+`owlready2 + HermiT`（OWL 2 DL Tableau） · `LangGraph`（多步 LLM 编排） · `FastAPI + SSE` · `Click + Rich`（CLI） · `Pydantic` · `SQLite`（WAL，行级 diff + 审计链） · `rdflib`（Turtle 导出） · 指标零依赖手写 Prometheus 文本 · 口令 argon2（可选依赖，缺则 scrypt）
 
 本体以声明式 DSL 为源、编译 owlready2 TBox、导出标准 Turtle；SQLite 同时承载运行时图与本体版本仓库。
 
@@ -317,6 +350,8 @@ MOSS 的回答——**把决策变成可追踪、可验证、可持续执行的�
 ## 🎯 诚实定位
 
 > MOSS 是一个功能完整、可运行、可演示的**原型**，**不是**已服务大批客户的成熟产品。它证明的是「这套方法论能用开源工具链完整落地」，而非「已被市场规模验证」。这两件事必须分清。
+
+当前版本（0.2.x）已补齐生产试点所需交付面——抽取确认环、最小认证与 RBAC、字段级审计（哈希链）、备份恢复、可观测三件套、容器 / 离线包与 LLM 出网拦截；多租户与 SSO 尚未实现（见 [Roadmap](#-roadmap)）。
 
 <details>
 <summary><b>历史沿革</b></summary>
