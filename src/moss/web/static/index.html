@@ -411,7 +411,11 @@ async function loadRecentEvents(){
 }
 document.addEventListener('DOMContentLoaded',async()=>{
   await loadRecentEvents();
-  refreshAll();setInterval(refreshAll,5000)});
+  refreshAll();
+  // 轮询间隔来自治理参数 params.poll_interval_s（DSL 可配，M4 #8）；取不到用 5 s
+  let pollMs=5000;
+  try{const r=await fetch('/api/status');if(r.ok){const p=(await r.json()).params||{};if(p.poll_interval_s>0)pollMs=p.poll_interval_s*1000}}catch(e){}
+  setInterval(refreshAll,pollMs)});
 </script>
 </body>
 </html>
