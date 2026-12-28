@@ -1,0 +1,25 @@
+# MOSS 精简镜像（M5 #34 变体）：不含 JRE。
+# reasoner 降级为 Python-Fallback（分类语义与 HermiT 一致——双路径等价由
+# test_hermit_matches_fallback 守护），功能完整；适合最小 footprint 环境。
+
+FROM python:3.12-slim
+
+WORKDIR /app
+
+# 离线 wheelhouse：moss 自身 wheel + requirements.lock 锁定的依赖
+COPY build/wheels /wheels
+RUN pip install --no-index --find-links=/wheels "moss[agent]" \
+    && pip cache purge
+
+ENV MOSS_HOME=/data
+RUN useradd -r -m moss \
+    && mkdir -p /data \
+    && chown -R moss:moss /data
+USER moss
+VOLUME /data
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
+    CMD ["python", "-m", "moss.healthcheck"]
+
+CMD ["moss", "serve"]

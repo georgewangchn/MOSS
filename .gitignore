@@ -165,3 +165,6 @@ bisai/
 
 # 宣传片构建产物
 promo/build/
+# 本地备份（moss backup 默认落在 <workspace>/backups/）
+backups/
+data/credentials

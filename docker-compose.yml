@@ -1,0 +1,37 @@
+# MOSS 编排（M5 #34）
+#   基本用法：  docker compose up -d
+#   带本地模型：docker compose --profile ollama up -d
+# 数据卷 /opt/moss/data = 容器内 /data = MOSS_HOME（治理库 / 事件 / 本体构建产物）。
+services:
+  moss:
+    image: moss:${MOSS_VERSION:-0.2.0}
+    build:
+      context: .
+      dockerfile: Dockerfile        # 精简变体改 Dockerfile-slim（无 JRE，reasoner 走 Python-Fallback）
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    volumes:
+      - /opt/moss/data:/data
+    env_file:
+      - .env
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-m", "moss.healthcheck"]  # down 才失败；degraded 是预期态
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  ollama:                            # 可选：本地模型（--profile ollama）
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    volumes:
+      - /opt/moss/ollama:/root/.ollama
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
