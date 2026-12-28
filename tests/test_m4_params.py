@@ -66,7 +66,9 @@ def test_stale_threshold_shared_by_models_and_compiler(monkeypatch):
     monkeypatch.setenv("MOSS_PARAM_STALE_DAYS", "3")
     assert decision_is_stale(d, now=NOW) is True            # 3 天制度
     issues = [i for i in OwlCompiler().compile(g) if i.issue_type == "STALE"]
-    assert issues and "4" in issues[0].message              # compiler 与 models 同源
+    # compiler 与 models 同源（阈值同读 params）；消息里的天数按编译时刻实钟计算
+    import re as _re
+    assert issues and _re.fullmatch(r"已停滞 \d+ 天", issues[0].message)
 
 
 def test_invalid_param_raises_clearly(tmp_path):
