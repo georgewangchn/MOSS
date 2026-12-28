@@ -29,7 +29,7 @@ class GovernanceEvent:
     def __init__(self, event_type: str, data: dict, severity: str = "info"):
         self.type = event_type
         self.data = data
-        self.timestamp = datetime.now().isoformat()
+        self.timestamp = datetime.now().astimezone().isoformat()  # aware（本机时区）
         self.severity = severity
 
     def to_dict(self) -> dict:

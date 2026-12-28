@@ -44,6 +44,8 @@ properties:
     - {name: hasCreatedAt,  domain: Decision, range: string,  functional: true}
     - {name: hasSeverity,   domain: Issue,    range: string,  functional: true}
     - {name: isOverdue,     domain: Decision, range: boolean, functional: true}
+    - {name: isDueSoon,     domain: Decision, range: boolean, functional: true}   # computed：deadline−now ≤ params.p0_window_days（M4 #9 规则的时间桥接）
+    - {name: isStaleRaw,    domain: Decision, range: boolean, functional: true}   # computed：距最近进展 ≥ params.stale_days（不含 DONE 判定）
     - {name: isStale,       domain: Decision, range: boolean, functional: true}
     - {name: isStaleUpdate, domain: Update,   range: boolean, functional: true}
     - {name: hasDomain,     domain: Decision, range: string,  functional: true}   # 业务域（org 词汇表约束）
@@ -315,6 +317,8 @@ abox_binding:
   hasUpdate:     {relation: updates_of_decision}
   hasSeverity:   {field: severity}               # Issue
   isOverdue:     {computed: decision_is_overdue} # 需 now 上下文
+  isDueSoon:     {computed: compute_is_due_soon}  # 需 now 上下文（M4 #9）
+  isStaleRaw:    {computed: compute_is_stale_raw} # 需 now 上下文（M4 #9）
   isStale:       {computed: decision_is_stale}
   isStaleUpdate: {computed: update_is_stale}
   dependsOn:     {relation: depends_on}          # Decision.depends_on ID 列表 → 目标个体
@@ -416,6 +420,35 @@ org:
         - {id: growth-head,          label: 用户运营负责人,             reports_to: cmo, domain: 市场营销,     duties: [用户增长, 留存运营, 私域运营], aliases: [增长负责人]}
         - {id: platform-head,        label: 技术平台负责人,             reports_to: cto, domain: 信息技术,     duties: [平台架构, 系统稳定性, 数据安全], aliases: [平台负责人]}
 
-# 预留段：闭世界过程式规则 (compute_priority / MISSING_*/STALE) 未来外置于此。
-# 本增量不实现，仅占位保持 schema 前向兼容。
-rules: []
+# 治理参数（M4 #8）：客户按制度改阈值不必改代码发版。
+# 读取：moss.ontorepo.params.get_params()——合并顺序 DSL 默认 → MOSS_PARAM_* 环境覆盖
+#（仅 DEBUG=true 生效，生产以 DSL 为准并受 moss onto 版本化治理）。
+# 改动经 `moss onto diff` 判为 non-breaking；两套推理路径（HermiT / Python）读同一份。
+params:
+  p0_window_days: 7        # P0：距截止 ≤ N 天且 risk=HIGH（原 models.py 硬编码 7）
+  stale_days: 7            # 停滞阈值：距最近进展 ≥ N 天（原 models.STALE_DAYS / owl_compiler 的 7）
+  poll_interval_s: 5       # 驾驶舱轮询间隔（秒）
+
+# 闭世界过程式规则（M4 #9）：优先级与停滞判定从代码外置到这里，受 moss onto 版本化治理。
+# 条件是本体表达式（class / and / or / not / some / value），由 cwa.evaluate 求值——与定义类
+# 同一求值器；`class: GovernedDecision` 直接引用定义类。组内「首条命中即返回」；
+# priority 组无规则命中 → 报错（不静默 P4）。两套推理路径（HermiT computed 绑定 / Python
+# fallback）都调同一评估器——单源不漂移。改规则前：moss onto validate（结构校验）；
+# 改规则后：pytest（test_compute_priority 分支矩阵 + HermiT 等价测试）。
+rules:
+  priority:
+    - {name: done,        when: {type: value, property: hasStatus, value: "DONE"}, then: P4}
+    - {name: critical,    when: {type: and, operands: [
+          {type: class, name: GovernedDecision},
+          {type: some, property: isDueSoon, filler: {datatype: boolean}},
+          {type: value, property: hasRiskLevel, value: "HIGH"}]}, then: P0}
+    - {name: governed,    when: {type: class, name: GovernedDecision}, then: P1}
+    - {name: owned_dated, when: {type: and, operands: [
+          {type: some, property: hasOwner,    filler: {datatype: string}},
+          {type: some, property: hasDeadline, filler: {datatype: string}}]}, then: P2}
+    - {name: owned,       when: {type: some, property: hasOwner, filler: {datatype: string}}, then: P3}
+    - {name: unowned,     when: {type: class, name: Decision}, then: P4}
+  stale:
+    - {name: stale,       when: {type: and, operands: [
+          {type: not, operand: {type: value, property: hasStatus, value: "DONE"}},
+          {type: some, property: isStaleRaw, filler: {datatype: boolean}}]}, then: true}

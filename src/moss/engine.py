@@ -1,4 +1,8 @@
+from contextlib import contextmanager
 from datetime import datetime
+import json
+import threading
+import uuid
 from typing import List, Optional, cast
 
 from moss.models import (
@@ -11,8 +15,11 @@ from moss.models import (
     ParsedResult,
     RiskLevel,
     Update,
+    aware,
+    parse_dt,
 )
-from moss.storage import Storage
+from moss.models import now as _now
+from moss.storage import RevConflict, Storage
 
 
 # Shared stop words for Chinese bigram matching
@@ -21,6 +28,69 @@ _STOP_WORDS = {
     "被", "不", "到", "也", "就", "要", "会", "能", "可以", "是否",
     "应该", "该", "此", "其", "需", "已", "将",
 }
+
+
+# ── 审计快照 / diff（M1 #18）──────────────────────────────────
+
+# 进入审计的字段（last_update_at / rev / created_at 每写必变或派生，不记）
+_AUDIT_FIELDS = {
+    "decision": ("title", "owner", "owner_role", "domain", "department", "dependency",
+                 "depends_on", "deadline", "status", "progress", "risk_level",
+                 "issue_id", "field_sources"),
+    "issue": ("title", "description", "severity"),
+    "update": ("content", "progress", "risk", "source"),
+}
+_AUDIT_TLS = threading.local()
+
+
+def _audit_json(v) -> str | None:
+    """审计值统一 JSON 文本（None → SQL NULL）；datetime / 枚举可读化。"""
+    if v is None:
+        return None
+    def _default(x):
+        if isinstance(x, datetime):
+            return x.isoformat()
+        return getattr(x, "value", str(x))
+    return json.dumps(v, ensure_ascii=False, default=_default, sort_keys=True)
+
+
+def _audit_snapshot(graph: GovernanceGraph) -> dict:
+    """{ (entity_type, entity_id): {field: json} } —— 全图可审计字段的平面快照。"""
+    snap: dict = {}
+    df, inf, uf = _AUDIT_FIELDS["decision"], _AUDIT_FIELDS["issue"], _AUDIT_FIELDS["update"]
+    for did, d in graph.decisions.items():
+        snap[("decision", did)] = {f: _audit_json(getattr(d, f)) for f in df}
+    for iid, i in graph.issues.items():
+        snap[("issue", iid)] = {f: _audit_json(getattr(i, f)) for f in inf}
+    for u in graph.updates:
+        snap[("update", u.id)] = {f: _audit_json(getattr(u, f)) for f in uf}
+    return snap
+
+
+def _audit_diff(before: dict, after: dict) -> list[dict]:
+    """两张快照 → 审计行。创建 / 删除记 field='*'；修改按字段逐行 old/new。"""
+    rows: list[dict] = []
+    for key in sorted(set(before) | set(after), key=lambda k: (k[0], k[1])):
+        etype, eid = key
+        b, a = before.get(key), after.get(key)
+        if b == a:
+            continue
+        if b is None:
+            summary = json.dumps({f: json.loads(v) for f, v in a.items() if v is not None},
+                                 ensure_ascii=False, sort_keys=True)
+            rows.append({"entity_type": etype, "entity_id": eid, "field": "*",
+                         "old_value": None, "new_value": summary})
+        elif a is None:
+            summary = json.dumps({f: json.loads(v) for f, v in b.items() if v is not None},
+                                 ensure_ascii=False, sort_keys=True)
+            rows.append({"entity_type": etype, "entity_id": eid, "field": "*",
+                         "old_value": summary, "new_value": None})
+        else:
+            for f in _AUDIT_FIELDS[etype]:
+                if b.get(f) != a.get(f):
+                    rows.append({"entity_type": etype, "entity_id": eid, "field": f,
+                                 "old_value": b.get(f), "new_value": a.get(f)})
+    return rows
 
 
 class GovernanceEngine:
@@ -36,11 +106,113 @@ class GovernanceEngine:
         self.storage = storage or Storage()
         self.graph = self.storage.load()
 
+    # ── 事务与持久化（M1 #14/#17）────────────────────────────
+
+    @contextmanager
+    def transaction(self):
+        """多步原子写作用域：with engine.transaction() as tx: engine.update_decision(..., tx=tx)。
+
+        事务开始时把 self.graph 与库就地同步（对象身份不变），随后所有变更
+        （含直接属性赋值）在事务退出时一次性 diff 持久化；任一步抛错整体回滚。
+        注意：直接对 tx.graph 做属性赋值（不经 engine 写方法）时须自行置
+        tx.dirty = True，否则事务空提交。
+        """
+        with self.storage.transaction(self.graph) as scope:
+            yield scope
+
+    def _mutating(self, fn, tx=None):
+        """统一写路径：fn(scope) 在事务作用域内对 self.graph 变更。
+
+        tx=None（默认）：自开自提交一个事务——CLI / Web 单步调用。
+        tx 非空：并入外层事务（engine.transaction() 或 ingest 的整批原子性）。
+
+        审计（M1 #18）：每个写方法在作用域内取「改前快照 → 执行 → 改后快照」
+        diff，变更字段的 old/new 与业务写同事务写入 audit_log。嵌套写（如
+        ingest 内部再调 create_decision）共享 scope 上的已审计快照——外层只
+        diff 内层之后的新增改动，不重复记行。主体 / 来源 / 原因取自
+        audit_context()（线程本地）；缺省 actor=system。
+        """
+        if tx is not None:
+            result = self._run_audited(tx, fn)
+            tx.dirty = True
+            return result
+        with self.transaction() as scope:
+            result = self._run_audited(scope, fn)
+            scope.dirty = True
+            return result
+
+    def _run_audited(self, scope, fn):
+        # 基线取事务内「已审计到的快照」：同一事务里的兄弟写 / 嵌套写（ingest 内部
+        # 再调 create_decision）各自推进它，外层只 diff 内层之后的新增改动——不重复记行
+        base = scope.audit_snap
+        pre = None if base is not None else _audit_snapshot(scope.graph)
+        result = fn(scope)
+        after = _audit_snapshot(scope.graph)
+        origin = scope.audit_snap if scope.audit_snap is not None else pre
+        rows = _audit_diff(origin, after)
+        if rows:
+            ctx = getattr(_AUDIT_TLS, "ctx", None) or {}
+            if scope.correlation is None:
+                scope.correlation = ctx.get("correlation") or uuid.uuid4().hex[:12]
+            base = {
+                "actor": ctx.get("actor") or "system",
+                "source": ctx.get("source") or "system",
+                "reason": ctx.get("reason"),
+                "tenant_id": ctx.get("tenant_id"),
+                "correlation": scope.correlation,
+            }
+            self.storage.write_audit(scope.conn, [{**base, **r} for r in rows])
+            scope.dirty = True
+        scope.audit_snap = after
+        return result
+
+    @contextmanager
+    def audit_context(self, *, actor: str | None = None, source: str | None = None,
+                      reason: str | None = None, correlation: str | None = None,
+                      tenant_id: str | None = None):
+        """声明本次写入的主体 / 来源 / 原因（线程本地，作用于其内的 Engine 写方法）。
+
+        actor：确认环传认证用户名；Web 传会话用户或 service:<令牌模式>；
+        CLI 传登录用户；缺省 system。嵌套时未给出的项继承外层。
+        """
+        prev = getattr(_AUDIT_TLS, "ctx", None) or {}
+        _AUDIT_TLS.ctx = {
+            "actor": actor or prev.get("actor"),
+            "source": source or prev.get("source"),
+            "reason": reason if reason is not None else prev.get("reason"),
+            "correlation": correlation or prev.get("correlation"),
+            "tenant_id": tenant_id or prev.get("tenant_id"),
+        }
+        try:
+            yield
+        finally:
+            _AUDIT_TLS.ctx = prev
+
+    def assert_rev(self, decision_id: str, expected_rev: int, *, tx=None) -> Decision:
+        """乐观版本检查（Web If-Match → 409）：不匹配抛 RevConflict。"""
+        def _mutate(scope):
+            decision = scope.graph.decisions.get(decision_id)
+            if decision is None:
+                raise ValueError(f"Decision {decision_id} not found")
+            if decision.rev != expected_rev:
+                raise RevConflict(
+                    f"Decision {decision_id} 已被他人修改（期望 rev={expected_rev}，当前 rev={decision.rev}）"
+                )
+            return decision
+        return self._mutating(_mutate, tx)
+
     def save(self) -> None:
+        """Legacy：把当前内存图持久化（行级 diff，不同步——直改的未持久化变更原样落库）。
+
+        仅供直改 engine.graph 的调用方（测试回填时间戳等）使用；业务写入请走
+        本类写方法或 transaction()——它们在事务内先同步，避免旧快照覆盖并发改动。
+        """
         self.storage.save(self.graph)
 
     def reload(self) -> None:
         self.graph = self.storage.load()
+
+    # ── 写方法（全部经事务作用域，方法体保持就地变异语义）────
 
     def create_decision(
         self,
@@ -54,24 +226,27 @@ class GovernanceEngine:
         owner_role: str | None = None,
         domain: str | None = None,
         deadline: datetime | None = None,
+        tx=None,
     ) -> Decision:
-        did = self.graph.get_next_decision_id()
-        decision = Decision(
-            id=did,
-            title=title,
-            source=source,
-            raw_statement=raw_statement,
-            owner=owner,
-            department=department,
-            dependency=dependency,
-            depends_on=depends_on or [],
-            owner_role=owner_role,
-            domain=domain,
-            deadline=deadline,
-        )
-        self.graph.decisions[did] = decision
-        self.save()
-        return decision
+        def _mutate(scope):
+            graph = scope.graph
+            did = graph.get_next_decision_id()
+            decision = Decision(
+                id=did,
+                title=title,
+                source=source,
+                raw_statement=raw_statement,
+                owner=owner,
+                department=department,
+                dependency=dependency,
+                depends_on=depends_on or [],
+                owner_role=owner_role,
+                domain=domain,
+                deadline=deadline,
+            )
+            graph.decisions[did] = decision
+            return decision
+        return self._mutating(_mutate, tx)
 
     def get_decision(self, decision_id: str) -> Optional[Decision]:
         return self.graph.decisions.get(decision_id)
@@ -92,52 +267,58 @@ class GovernanceEngine:
         results.sort(key=lambda d: d.created_at, reverse=True)
         return results
 
-    def update_decision(self, decision_id: str, **kwargs) -> Decision:
-        decision = self.graph.decisions.get(decision_id)
-        if decision is None:
-            raise ValueError(f"Decision {decision_id} not found")
-        allowed_fields = {
-            "title", "owner", "department", "dependency", "depends_on", "deadline",
-            "status", "progress", "risk_level", "issue_id", "owner_role", "domain",
-        }
-        for key, value in kwargs.items():
-            if key in allowed_fields:
-                if key == "progress" and value is None:
-                    continue  # progress 非可空类型：None 视为不更新
-                # 终态保护：DONE 后 progress 只能维持 100（转 DONE 即验收，状态机无返工路径）
-                if key == "progress" and decision.status == "DONE":
-                    value = max(value, decision.progress)
-                setattr(decision, key, value)
-        decision.last_update_at = datetime.now()
-        self.save()
-        return decision
+    def update_decision(self, decision_id: str, *, tx=None, **kwargs) -> Decision:
+        def _mutate(scope):
+            decision = scope.graph.decisions.get(decision_id)
+            if decision is None:
+                raise ValueError(f"Decision {decision_id} not found")
+            allowed_fields = {
+                "title", "owner", "department", "dependency", "depends_on", "deadline",
+                "status", "progress", "risk_level", "issue_id", "owner_role", "domain",
+            }
+            for key, value in kwargs.items():
+                if key in allowed_fields:
+                    if key == "progress" and value is None:
+                        continue  # progress 非可空类型：None 视为不更新
+                    # 终态保护：DONE 后 progress 只能维持 100（转 DONE 即验收，状态机无返工路径）
+                    if key == "progress" and decision.status == "DONE":
+                        value = max(value, decision.progress)
+                    setattr(decision, key, value)
+            decision.last_update_at = _now()
+            return decision
+        return self._mutating(_mutate, tx)
 
-    def amend_decision(self, decision_id: str, **kwargs) -> Decision:
-        return self.update_decision(decision_id, **kwargs)
+    def amend_decision(self, decision_id: str, *, tx=None, **kwargs) -> Decision:
+        return self.update_decision(decision_id, tx=tx, **kwargs)
 
     def create_issue(
-        self, title: str, description: str = "", severity: IssueSeverity = "MEDIUM"
+        self, title: str, description: str = "", severity: IssueSeverity = "MEDIUM", tx=None
     ) -> Issue:
-        iid = self.graph.get_next_issue_id()
-        issue = Issue(id=iid, title=title, description=description, severity=severity)
-        self.graph.issues[iid] = issue
-        self.save()
-        return issue
+        def _mutate(scope):
+            graph = scope.graph
+            iid = graph.get_next_issue_id()
+            issue = Issue(id=iid, title=title, description=description, severity=severity)
+            graph.issues[iid] = issue
+            return issue
+        return self._mutating(_mutate, tx)
 
     def get_issue(self, issue_id: str) -> Optional[Issue]:
         return self.graph.issues.get(issue_id)
 
-    def link_issue_to_decision(self, issue_id: str, decision_id: str) -> None:
-        if issue_id not in self.graph.issues:
-            raise ValueError(f"Issue {issue_id} not found")
-        if decision_id not in self.graph.decisions:
-            raise ValueError(f"Decision {decision_id} not found")
-        self.graph.decisions[decision_id].issue_id = issue_id
-        edge_map = self.graph.edges.setdefault("issue_to_decision", {})
-        edge_list = edge_map.setdefault(issue_id, [])
-        if decision_id not in edge_list:
-            edge_list.append(decision_id)
-        self.save()
+    def link_issue_to_decision(self, issue_id: str, decision_id: str, *, tx=None) -> None:
+        def _mutate(scope):
+            graph = scope.graph
+            if issue_id not in graph.issues:
+                raise ValueError(f"Issue {issue_id} not found")
+            if decision_id not in graph.decisions:
+                raise ValueError(f"Decision {decision_id} not found")
+            graph.decisions[decision_id].issue_id = issue_id
+            edge_map = graph.edges.setdefault("issue_to_decision", {})
+            edge_list = edge_map.setdefault(issue_id, [])
+            if decision_id not in edge_list:
+                edge_list.append(decision_id)
+            return None
+        return self._mutating(_mutate, tx)
 
     def add_update(
         self,
@@ -146,40 +327,43 @@ class GovernanceEngine:
         progress: float | None = None,
         risk: RiskLevel | None = None,
         source: str = "cli",
+        tx=None,
     ) -> Update:
-        if decision_id not in self.graph.decisions:
-            raise ValueError(f"Decision {decision_id} not found")
-        uid = self.graph.get_next_update_id()
-        update = Update(
-            id=uid,
-            decision_id=decision_id,
-            content=content,
-            progress=progress,
-            risk=risk,
-            source=source,
-        )
-        self.graph.updates.append(update)
+        def _mutate(scope):
+            graph = scope.graph
+            if decision_id not in graph.decisions:
+                raise ValueError(f"Decision {decision_id} not found")
+            uid = graph.get_next_update_id()
+            update = Update(
+                id=uid,
+                decision_id=decision_id,
+                content=content,
+                progress=progress,
+                risk=risk,
+                source=source,
+            )
+            graph.updates.append(update)
 
-        decision = self.graph.decisions[decision_id]
-        if progress is not None:
-            # 终态保护：DONE 即验收（progress=100），后续补充更新不得回退进度
-            if decision.status == "DONE":
-                progress = max(progress, decision.progress)
-            decision.progress = progress
-        if risk:
-            decision.risk_level = risk
-        decision.last_update_at = datetime.now()
-        
-        # Auto-transition: OPEN → RUNNING on first update
-        if decision.status == "OPEN":
-            decision.status = "RUNNING"
-        
-        edge_map = self.graph.edges.setdefault("decision_to_updates", {})
-        edge_list = edge_map.setdefault(decision_id, [])
-        edge_list.append(uid)
+            decision = graph.decisions[decision_id]
+            if progress is not None:
+                # 终态保护：DONE 即验收（progress=100），后续补充更新不得回退进度
+                effective = progress
+                if decision.status == "DONE":
+                    effective = max(progress, decision.progress)
+                decision.progress = effective
+            if risk:
+                decision.risk_level = risk
+            decision.last_update_at = _now()
 
-        self.save()
-        return update
+            # Auto-transition: OPEN → RUNNING on first update
+            if decision.status == "OPEN":
+                decision.status = "RUNNING"
+
+            edge_map = graph.edges.setdefault("decision_to_updates", {})
+            edge_list = edge_map.setdefault(decision_id, [])
+            edge_list.append(uid)
+            return update
+        return self._mutating(_mutate, tx)
 
     def get_updates(self, decision_id: str) -> List[Update]:
         updates = [u for u in self.graph.updates if u.decision_id == decision_id]
@@ -187,29 +371,29 @@ class GovernanceEngine:
         return updates
 
     def assign_owner(
-        self, decision_id: str, owner: str, department: str | None = None
+        self, decision_id: str, owner: str, department: str | None = None, tx=None
     ) -> Assignment:
-        if decision_id not in self.graph.decisions:
-            raise ValueError(f"Decision {decision_id} not found")
-        if department is None:
-            department = self._infer_department(owner)
-        assignment = Assignment(
-            decision_id=decision_id, owner=owner, department=department
-        )
-        self.graph.assignments.append(assignment)
+        def _mutate(scope):
+            graph = scope.graph
+            if decision_id not in graph.decisions:
+                raise ValueError(f"Decision {decision_id} not found")
+            dept = department if department is not None else self._infer_department(owner)
+            assignment = Assignment(
+                decision_id=decision_id, owner=owner, department=dept
+            )
+            graph.assignments.append(assignment)
 
-        decision = self.graph.decisions[decision_id]
-        decision.owner = owner
-        if department:
-            decision.department = department
-        decision.last_update_at = datetime.now()
+            decision = graph.decisions[decision_id]
+            decision.owner = owner
+            if dept:
+                decision.department = dept
+            decision.last_update_at = _now()
 
-        edge_map = self.graph.edges.setdefault("decision_to_assignment", {})
-        edge_list = edge_map.setdefault(decision_id, [])
-        edge_list.append(assignment.assigned_at.isoformat())
-
-        self.save()
-        return assignment
+            edge_map = graph.edges.setdefault("decision_to_assignment", {})
+            edge_list = edge_map.setdefault(decision_id, [])
+            edge_list.append(assignment.assigned_at.isoformat())
+            return assignment
+        return self._mutating(_mutate, tx)
 
     def get_assignment(self, decision_id: str) -> Optional[Assignment]:
         matches = [a for a in self.graph.assignments if a.decision_id == decision_id]
@@ -259,28 +443,29 @@ class GovernanceEngine:
                 return dept
         return None
 
-    def transition_status(self, decision_id: str, new_status: str) -> Decision:
-        if new_status not in self.VALID_STATUSES:
-            raise ValueError(f"Invalid status: {new_status}")
-        decision = self.graph.decisions.get(decision_id)
-        if decision is None:
-            raise ValueError(f"Decision {decision_id} not found")
-        if decision.status == new_status:
+    def transition_status(self, decision_id: str, new_status: str, *, tx=None) -> Decision:
+        def _mutate(scope):
+            if new_status not in self.VALID_STATUSES:
+                raise ValueError(f"Invalid status: {new_status}")
+            decision = scope.graph.decisions.get(decision_id)
+            if decision is None:
+                raise ValueError(f"Decision {decision_id} not found")
+            if decision.status == new_status:
+                return decision
+            valid_transitions = self.VALID_TRANSITIONS.get(decision.status, set())
+            if new_status not in valid_transitions:
+                raise ValueError(
+                    f"Cannot transition from {decision.status} to {new_status}. "
+                    f"Valid transitions: {valid_transitions or 'none'}"
+                )
+            decision.status = cast(DecisionStatus, new_status)
+            decision.last_update_at = _now()
+            if new_status == "DONE":
+                decision.progress = 100.0
             return decision
-        valid_transitions = self.VALID_TRANSITIONS.get(decision.status, set())
-        if new_status not in valid_transitions:
-            raise ValueError(
-                f"Cannot transition from {decision.status} to {new_status}. "
-                f"Valid transitions: {valid_transitions or 'none'}"
-            )
-        decision.status = cast(DecisionStatus, new_status)
-        decision.last_update_at = datetime.now()
-        if new_status == "DONE":
-            decision.progress = 100.0
-        self.save()
-        return decision
+        return self._mutating(_mutate, tx)
 
-    def should_trigger_edr(self, issue: Issue) -> dict:
+    def should_trigger_edr(self, issue: Issue, graph: GovernanceGraph | None = None) -> dict:
         """Evaluate whether an Issue needs EDR (Enterprise Decision Runtime) deep research.
 
         EDR triggers when an Issue lacks sufficient evidence to form/resolve a Decision.
@@ -289,6 +474,7 @@ class GovernanceEngine:
           - reason: str (why triggered or empty)
           - matched_decision_id: Optional[str] (weak match found)
         """
+        graph = graph or self.graph
         reasons = []
         matched_decision_id = None
 
@@ -298,7 +484,7 @@ class GovernanceEngine:
 
         # Check if any existing Decision covers this issue (strong match)
         best_score = 0.0
-        for did, d in self.graph.decisions.items():
+        for did, d in graph.decisions.items():
             score = self._title_match_score(issue.title, d.title)
             if score > best_score:
                 best_score = score
@@ -326,7 +512,7 @@ class GovernanceEngine:
 
         Args:
             issue_title: The Issue title to match against Decisions.
-            exclude_ids: Optional set of Decision IDs to skip (e.g. newly
+            exclude_ids: Optional set of Decision IDs to skip (e.g., newly
                          created in the same ingest call).
         """
         keywords = set()
@@ -384,8 +570,16 @@ class GovernanceEngine:
 
         return filtered
 
-    def ingest_parsed_result(self, result: ParsedResult) -> dict:
-        """Returns {"created": [...], "updated": [...], "edr_needs": [...]}"""
+    def ingest_parsed_result(self, result: ParsedResult, *, tx=None) -> dict:
+        """Ingest a parsed extraction result（M1 #17：整批一个事务，失败整体回滚）。
+
+        Returns {"created": [...], "updated": [...], "edr_needs": [...]}
+        """
+        def _mutate(scope):
+            return self._ingest_in(scope.graph, result, tx=scope)
+        return self._mutating(_mutate, tx)
+
+    def _ingest_in(self, graph: GovernanceGraph, result: ParsedResult, tx=None) -> dict:
         created_decisions = []
         updated_decisions = []
         edr_needs: list[dict] = []  # Issues that need EDR
@@ -408,7 +602,7 @@ class GovernanceEngine:
             relation = cm.get("relation", "")
             if existing_id and relation in ("related", "update"):
                 # Verify the target decision actually exists
-                if existing_id in self.graph.decisions:
+                if existing_id in graph.decisions:
                     issue_match_map[extracted_title] = existing_id
 
         for issue_data in result.issues:
@@ -416,10 +610,11 @@ class GovernanceEngine:
                 title=issue_data.get("title") or "Untitled Issue",
                 description=issue_data.get("description") or "",
                 severity=issue_data.get("severity") or "MEDIUM",
+                tx=tx,
             )
             issue_id_map[issue.title] = issue.id
             # Evaluate EDR trigger for each newly created Issue
-            edr_eval = self.should_trigger_edr(issue)
+            edr_eval = self.should_trigger_edr(issue, graph)
             # Prefer LLM candidate_match over engine's post-hoc matching
             llm_matched = issue_match_map.get(issue.title)
             if edr_eval["trigger"]:
@@ -432,13 +627,13 @@ class GovernanceEngine:
                 })
             elif llm_matched:
                 # LLM says it relates to existing decision, link now
-                self.link_issue_to_decision(issue.id, llm_matched)
+                self.link_issue_to_decision(issue.id, llm_matched, tx=tx)
 
         for dec_data in result.decisions:
             title = dec_data.get("title") or "Untitled Decision"
             # Skip if a decision with similar title already exists
             existing = False
-            for d in self.graph.decisions.values():
+            for d in graph.decisions.values():
                 if self._title_match_score(title, d.title) >= 0.7:
                     existing = True
                     break
@@ -448,6 +643,7 @@ class GovernanceEngine:
                 title=title,
                 source="ingest",
                 raw_statement=dec_data.get("raw_statement") or "",
+                tx=tx,
             )
             created_decisions.append(d)
 
@@ -455,7 +651,7 @@ class GovernanceEngine:
             for d in created_decisions:
                 if issue_title.lower() in d.title.lower() or d.title.lower() in issue_title.lower():
                     d.issue_id = issue_id
-                    edge_map = self.graph.edges.setdefault("issue_to_decision", {})
+                    edge_map = graph.edges.setdefault("issue_to_decision", {})
                     edge_list = edge_map.setdefault(issue_id, [])
                     if d.id not in edge_list:
                         edge_list.append(d.id)
@@ -470,7 +666,7 @@ class GovernanceEngine:
             # Match to newly created decisions OR existing decisions by title
             # Use fuzzy matching: exact match → substring → character overlap
             matched = False
-            all_decisions = {**self.graph.decisions, **{d.id: d for d in created_decisions}}
+            all_decisions = {**graph.decisions, **{d.id: d for d in created_decisions}}
 
             # Sort by match quality: prefer exact, then fuzzy
             candidates: list[tuple[float, Decision]] = []
@@ -483,7 +679,7 @@ class GovernanceEngine:
             if candidates and candidates[0][0] >= 0.4:
                 d = candidates[0][1]
                 was_new = d.id in {nd.id for nd in created_decisions}
-                self.assign_owner(d.id, owner, a.get("department"))
+                self.assign_owner(d.id, owner, a.get("department"), tx=tx)
                 if a.get("dependency"):
                     d.dependency = a["dependency"]
                 if a.get("owner_role"):
@@ -492,7 +688,7 @@ class GovernanceEngine:
                     d.domain = a["domain"]
                 if deadline_str:
                     try:
-                        parsed = datetime.fromisoformat(deadline_str)
+                        parsed = parse_dt(deadline_str)
                     except (ValueError, TypeError):
                         parsed = None
                     if parsed:
@@ -512,19 +708,19 @@ class GovernanceEngine:
                     dependency=a.get("dependency") or None,
                     owner_role=a.get("owner_role") or None,
                     domain=a.get("domain") or None,
+                    tx=tx,
                 )
                 if deadline_str:
                     try:
-                        d.deadline = datetime.fromisoformat(deadline_str)
+                        d.deadline = parse_dt(deadline_str)
                     except (ValueError, TypeError):
                         pass
                 created_decisions.append(d)
 
-        self.save()
         return {"created": created_decisions, "updated": updated_decisions, "edr_needs": edr_needs}
 
     def get_stats(self) -> dict:
-        now = datetime.now()
+        now = _now()
         total = len(self.graph.decisions)
         active = sum(1 for d in self.graph.decisions.values() if d.status != "DONE")
         high_risk = sum(
@@ -533,14 +729,14 @@ class GovernanceEngine:
         overdue = sum(
             1
             for d in self.graph.decisions.values()
-            if d.deadline and d.deadline < now and d.status != "DONE"
+            if d.deadline and aware(d.deadline) < now and d.status != "DONE"
         )
         stale = sum(
             1
             for d in self.graph.decisions.values()
             if d.status != "DONE"
             and d.last_update_at
-            and (now - d.last_update_at).days >= 7
+            and (now - aware(d.last_update_at)).days >= 7
         )
 
         by_status: dict[str, int] = {}

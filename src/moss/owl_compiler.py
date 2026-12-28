@@ -1,7 +1,7 @@
-from datetime import datetime
 from typing import List
 
-from moss.models import Alert, CompileIssue, Escalation, GovernanceGraph
+from moss.models import Alert, CompileIssue, Escalation, GovernanceGraph, aware
+from moss.models import now as _now
 from moss.owl_ontology import reason_graph
 
 
@@ -49,8 +49,9 @@ class OwlCompiler:
                 ))
 
             if updates and decision.last_update_at:
-                days_since = (datetime.now() - decision.last_update_at).days
-                if days_since >= 7:
+                days_since = (_now() - aware(decision.last_update_at)).days
+                from moss.ontorepo.params import get_params  # 与 models.decision_is_stale 同源（M4 #8）
+                if days_since >= get_params()["stale_days"]:
                     results.append(CompileIssue(
                         decision_id=did, decision_title=decision.title,
                         issue_type="STALE", severity="WARNING",
@@ -92,14 +93,14 @@ class OwlCompiler:
 class OwlRuntime:
     def checkpoint(self, graph: GovernanceGraph) -> List[Alert]:
         alerts: List[Alert] = []
-        now = datetime.now()
+        now = _now()
 
         for did, decision in graph.decisions.items():
             if decision.status == "DONE":
                 continue
 
-            if decision.deadline and decision.deadline < now:
-                days_overdue = (now - decision.deadline).days
+            if decision.deadline and aware(decision.deadline) < now:
+                days_overdue = (now - aware(decision.deadline)).days
                 alerts.append(Alert(
                     decision_id=did, decision_title=decision.title,
                     alert_type="OVERDUE", severity="HIGH",
@@ -114,14 +115,14 @@ class OwlRuntime:
                 ))
 
             if decision.last_update_at:
-                days_since_update = (now - decision.last_update_at).days
+                days_since_update = (now - aware(decision.last_update_at)).days
                 if days_since_update >= 7:
                     alerts.append(Alert(
                         decision_id=did, decision_title=decision.title,
                         alert_type="STALE", severity="MEDIUM",
                         message=f"已停滞 {days_since_update} 天无更新",
                     ))
-            elif (now - decision.created_at).days >= 3:
+            elif (now - aware(decision.created_at)).days >= 3:
                 alerts.append(Alert(
                     decision_id=did, decision_title=decision.title,
                     alert_type="NO_PROGRESS", severity="MEDIUM",

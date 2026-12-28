@@ -193,7 +193,8 @@ class OntologyModel(BaseModel):
     defined_classes: list[DefinedClass]
     abox_binding: dict[str, Binding] = Field(default_factory=dict)
     org: Optional[OrgVocabulary] = None
-    rules: list[Any] = Field(default_factory=list)
+    params: dict[str, Any] = Field(default_factory=dict)   # 治理参数（M4 #8）
+    rules: list[Any] | dict[str, list[Any]] = Field(default_factory=dict)   # 过程式规则组（M4 #9）；兼容旧 list
 
     # ── helpers ───────────────────────────────────────────────
     def defined_by_key(self) -> dict[str, DefinedClass]:

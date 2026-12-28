@@ -32,6 +32,8 @@ from owlready2 import (
     sync_reasoner_hermit,
 )
 
+from moss.models import now as _now
+
 MOSS_IRI = "http://moss.org/ontology"
 
 # DSL datatype 名 → Python 类型（编译 DataProperty range 用）
@@ -256,7 +258,7 @@ class GovernanceOntology:
         U = self.Update
 
         binding = self._model.abox_binding
-        now = datetime.now()
+        now = _now()
 
         with self.onto:
             # Pass 1: create ALL individuals and assert data-property values,
@@ -452,6 +454,7 @@ def _fallback_reason(graph) -> Dict[str, Any]:
     """
     from datetime import datetime as _dt
 
+    from moss.models import now as _now
     from moss.ontorepo.cwa import evaluate
     from moss.ontorepo.loader import default_dsl_path, load_model
 
@@ -460,7 +463,7 @@ def _fallback_reason(graph) -> Dict[str, Any]:
         onto._model = load_model(default_dsl_path())
     model = onto._model
     binding = model.abox_binding
-    now = _dt.now()
+    now = _now()
     defined = {dc.name: dc for dc in model.defined_classes}
 
     results: Dict[str, Any] = {dc.result_key: [] for dc in model.defined_classes if dc.result_key}

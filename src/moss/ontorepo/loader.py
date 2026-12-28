@@ -84,6 +84,11 @@ def load_model(path: Path | None = None) -> OntologyModel:
     data = load_raw(path)
     validate_schema(data)
     try:
-        return OntologyModel.model_validate(data)
+        model = OntologyModel.model_validate(data)
     except Exception as e:  # pydantic ValidationError
         raise OntologyValidationError(f"模型校验失败:\n{e}") from e
+    from .rules import validate_rules
+    problems = validate_rules(model)
+    if problems:
+        raise OntologyValidationError("规则表校验失败:\n  " + "\n  ".join(problems))
+    return model

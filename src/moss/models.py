@@ -1,6 +1,6 @@
 import sys
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Literal, Optional
+from typing import Any, Callable, Dict, List, Literal, Optional, cast
 
 from pydantic import BaseModel, Field, computed_field
 
@@ -14,12 +14,43 @@ CompileIssueType = Literal["MISSING_OWNER", "MISSING_DEADLINE", "MISSING_DEPENDE
 AlertType = Literal["OVERDUE", "HIGH_RISK", "STALE", "NO_PROGRESS", "BLOCKED"]
 
 
+# ── 时间口径（M1 #16）────────────────────────────────────────
+# 全部运行时时间戳带时区（工作区 MOSS_TZ）；旧数据 / 测试冻结时间可能仍是 naive，
+# 比较前经 aware() 按工作区时区补齐——禁止 naive 与 aware 直接相减（TypeError）。
+
+def _workspace_tz():
+    from moss.config import get_config
+    return get_config().tz
+
+
+def now() -> datetime:
+    """当前时间（工作区时区，aware）。"""
+    return datetime.now(_workspace_tz())
+
+
+def aware(dt: Optional[datetime]) -> Optional[datetime]:
+    """naive 时间按工作区时区补齐；aware 原样返回；None 原样返回。"""
+    if dt is None or dt.tzinfo is not None:
+        return dt
+    return dt.replace(tzinfo=_workspace_tz())
+
+
+def parse_dt(value: str) -> Optional[datetime]:
+    """解析 ISO 时间串；无偏移按工作区时区补齐（LLM / 表单输入统一入口）。"""
+    dt = datetime.fromisoformat(value)
+    return aware(dt)
+
+
+# 内部别名：函数体内局部变量名 `now` 会遮蔽模块级函数，统一经 _now() 调用
+_now = now
+
+
 class Issue(BaseModel):
     id: str
     title: str
     description: str = ""
     severity: IssueSeverity = "MEDIUM"
-    created_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now)
 
 
 class Update(BaseModel):
@@ -28,7 +59,7 @@ class Update(BaseModel):
     content: str
     progress: Optional[float] = None
     risk: Optional[RiskLevel] = None
-    created_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now)
     source: str = "cli"
 
 
@@ -43,13 +74,16 @@ class Decision(BaseModel):
     depends_on: List[str] = Field(default_factory=list)  # 依赖的决策 ID（区别于 dependency 协作部门）
     domain: Optional[str] = None       # 业务域（org 词汇表约束，如 财务/GMP生产/电池安全）
     owner_role: Optional[str] = None   # 岗位（org 词汇表约束，如 首席财务官/质量负责人）
-    created_at: datetime = Field(default_factory=datetime.now)
+    created_at: datetime = Field(default_factory=now)
     deadline: Optional[datetime] = None
     status: DecisionStatus = "OPEN"
     progress: float = 0.0
     risk_level: RiskLevel = "LOW"
     last_update_at: Optional[datetime] = None
     raw_statement: str = ""
+    # ── M1 数据完整性增量 ──
+    rev: int = 0                                   # 乐观版本号：每次真正落库变更 +1（If-Match/409 用）
+    field_sources: Dict[str, dict] = Field(default_factory=dict)  # 字段级来源标注（by/ref/at；M2 确认环写入）
 
     @computed_field
     @property
@@ -61,7 +95,7 @@ class Assignment(BaseModel):
     decision_id: str
     owner: str
     department: Optional[str] = None
-    assigned_at: datetime = Field(default_factory=datetime.now)
+    assigned_at: datetime = Field(default_factory=now)
 
 
 class GovernanceGraph(BaseModel):
@@ -77,9 +111,8 @@ class GovernanceGraph(BaseModel):
 
     def get_next_decision_id(self) -> str:
         """Generate next decision ID: 260601, 260602, ... (YYWW + sequence)"""
-        from datetime import datetime
-        now = datetime.now()
-        prefix = now.strftime("%y%W")  # e.g. "2606" for 2026 week 6
+        stamp = _now()
+        prefix = stamp.strftime("%y%W")  # e.g. "2606" for 2026 week 6
         existing = [k for k in self.decisions.keys() if k.startswith(prefix)]
         if not existing:
             return f"{prefix}01"
@@ -154,6 +187,27 @@ class SystemStatus(BaseModel):
     by_department: Dict[str, int] = Field(default_factory=dict)
 
 
+def compute_is_due_soon(decision: "Decision", graph=None, now: datetime | None = None) -> bool:
+    """computed 桥接（M4 #9）：deadline − now ≤ params.p0_window_days。供规则 isDueSoon 使用。"""
+    if now is None:
+        now = _now()
+    deadline = aware(decision.deadline)
+    if not deadline:
+        return False
+    from moss.ontorepo.params import get_params
+    return (deadline - aware(now)).days <= get_params()["p0_window_days"]
+
+
+def compute_is_stale_raw(decision: "Decision", graph=None, now: datetime | None = None) -> bool:
+    """computed 桥接（M4 #9）：距最近进展 ≥ params.stale_days（不含 DONE 判定，由规则 not 表达）。"""
+    if now is None:
+        now = _now()
+    if not decision.last_update_at:
+        return False
+    from moss.ontorepo.params import get_params
+    return (aware(now) - aware(decision.last_update_at)).days >= get_params()["stale_days"]
+
+
 def compute_priority(
     decision: "Decision",
     graph: "GovernanceGraph | None" = None,
@@ -161,70 +215,48 @@ def compute_priority(
 ) -> PriorityLevel:
     """Compute priority from governance state — completely rule-driven, no human input.
 
-    P0: Governed (hasOwner+hasDeadline+hasUpdate) ∧ floor(deadline-now) ≤ 7d（即不足 8 整天） ∧ risk=HIGH
-    P1: Governed (all governance checks passed)
-    P2: hasOwner + hasDeadline (missing update)
-    P3: hasOwner (missing deadline)
-    P4: no owner (lowest priority — unowned work)
+    规则在 DSL ``rules.priority``（M4 #9），首条命中即返回：
+      P0 Governed ∧ dueSoon(≤ params.p0_window_days) ∧ risk=HIGH · P1 Governed ·
+      P2 owner+deadline · P3 owner · P4 其它（含 DONE）
+    无规则命中抛 RuleError（不静默 P4）。HermiT 与 Python fallback 都调本函数——单源。
     """
+    from moss.ontorepo.rules import evaluate_priority
     if now is None:
-        now = datetime.now()
-
-    if graph is None:
-        has_update = False
-    else:
-        has_update = any(u.decision_id == decision.id for u in graph.updates)
-
-    has_owner = bool(decision.owner)
-    has_deadline = bool(decision.deadline)
-    governed = has_owner and has_deadline and has_update
-
-    if decision.status == "DONE":
-        return "P4"
-
-    if governed:
-        if decision.deadline and (decision.deadline - now).days <= 7 and decision.risk_level == "HIGH":
-            return "P0"
-        return "P1"
-
-    if has_owner and has_deadline:
-        return "P2"
-
-    if has_owner:
-        return "P3"
-
-    return "P4"
+        now = _now()
+    return cast("PriorityLevel", evaluate_priority(decision, graph, aware(now)))
 
 
-# 停滞阈值（天）——与 owl_compiler 的 STALE 告警语义保持一致
-STALE_DAYS = 7
+# 停滞阈值（天）的 DSL 缺省；运行时阈值经 ontorepo.params.get_params()["stale_days"]
+# 读取（M4 #8）——models 与 owl_compiler 的 STALE 告警读同一份，双路径不漂移。
+STALE_DAYS = 7  # 向后兼容常量（= DSL 缺省值）；新代码请用 get_params()
 
 
 def decision_is_overdue(decision: "Decision", graph=None, now: datetime | None = None) -> bool:
     """截止日期已过且未完成（镜像 OwlRuntime.checkpoint 的 OVERDUE 语义）。"""
     if now is None:
-        now = datetime.now()
+        now = _now()
+    deadline = aware(decision.deadline)
     return bool(
-        decision.deadline
-        and decision.deadline < now
+        deadline
+        and deadline < now
         and decision.status != "DONE"
     )
 
 
 def decision_is_stale(decision: "Decision", graph=None, now: datetime | None = None) -> bool:
-    """距最近一次进展更新已停滞 ≥ STALE_DAYS 天且未完成。"""
+    """停滞判定：DSL ``rules.stale``（M4 #9）——非 DONE ∧ isStaleRaw（≥ params.stale_days）。"""
     if now is None:
-        now = datetime.now()
-    if decision.status == "DONE" or not decision.last_update_at:
-        return False
-    return (now - decision.last_update_at).days >= STALE_DAYS
+        now = _now()
+    from moss.ontorepo.rules import evaluate_stale
+    return evaluate_stale(decision, graph, aware(now))
 
 
 def update_is_stale(update: "Update", graph=None, now: datetime | None = None) -> bool:
     """单条进展更新距报告时间已达到或超过 STALE_DAYS 天。"""
     if now is None:
-        now = datetime.now()
-    return (now - update.created_at).days >= STALE_DAYS
+        now = _now()
+    from moss.ontorepo.params import get_params
+    return (now - aware(update.created_at)).days >= get_params()["stale_days"]
 
 
 # ── 组织治理（org 词汇表驱动） ─────────────────────────────────
@@ -348,6 +380,8 @@ def decision_role_misaligned(decision: "Decision", graph=None, now: datetime | N
 # 消除两条推理路径对 computed 绑定的字符串特判。
 COMPUTED_BINDINGS: Dict[str, Callable[..., Any]] = {
     "compute_priority": compute_priority,
+    "compute_is_due_soon": compute_is_due_soon,
+    "compute_is_stale_raw": compute_is_stale_raw,
     "decision_is_overdue": decision_is_overdue,
     "decision_is_stale": decision_is_stale,
     "update_is_stale": update_is_stale,

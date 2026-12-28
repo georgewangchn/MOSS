@@ -72,4 +72,11 @@ def diff_models(a: OntologyModel, b: OntologyModel, from_version: str = "A", to_
         changes.extend(c)
         breaking = breaking or brk
 
+    # 治理参数（M4 #8）：改动一律 non-breaking（只改阈值，不改分类结构）
+    for k in sorted(set(a.params) | set(b.params)):
+        old, new = a.params.get(k), b.params.get(k)
+        if old != new:
+            change = "added" if old is None else ("removed" if new is None else "modified")
+            changes.append(EntityChange(kind="param", name=k, change=change, detail={"from": old, "to": new}))
+
     return OntologyDiff(from_version=from_version, to_version=to_version, changes=changes, breaking=breaking)

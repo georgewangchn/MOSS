@@ -43,7 +43,8 @@
       "additionalProperties": {"$ref": "#/$defs/binding"}
     },
     "org": {"$ref": "#/$defs/org"},
-    "rules": {"type": "array"}
+    "params": {"type": "object"},
+    "rules": {"anyOf": [{"type": "array"}, {"type": "object"}]}
   },
   "$defs": {
     "ident": {"type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$"},

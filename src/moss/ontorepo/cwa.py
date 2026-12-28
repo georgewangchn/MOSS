@@ -18,6 +18,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Dict, Optional, Set, Tuple
 
+from moss.models import now as _now
+
 
 def evaluate(
     expr,
@@ -36,7 +38,7 @@ def evaluate(
     访问集防环）。
     """
     if now is None:
-        now = datetime.now()
+        now = _now()
     if _seen is None:
         _seen = set()
 
