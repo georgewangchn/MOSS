@@ -17,7 +17,8 @@ pip install -e ".[agent,dev]"   # full dev install
 ```
 
 - Python 3.10+ required.
-- Optional, not installed by pip: JDK 11+ (auto-detected at runtime for HermiT reasoning), Ollama or any OpenAI-compatible API for LLM extraction.
+- Optional, not installed by pip: JDK 11+ (auto-detected at runtime for HermiT reasoning; the Docker image bundles JRE 17 so container deployments don't need host Java), Ollama or any OpenAI-compatible API for LLM extraction.
+- LLM delivery profiles (`MOSS_LLM_PROFILE`): `ollama` (default, local, `MOSS_LLM_EGRESS=deny`), `vllm` (intranet, deny), `cloud` (public API, allow). With egress deny, a public `LLM_API_URL` kills the process at startup (`llm_client.assert_egress`, fail-closed, cached per-process — env changes need a restart). Allow-list via `MOSS_LLM_ALLOW_HOSTS` (localhost/private IPs/`*.local` always allowed). Dev machines using a cloud key should set `MOSS_LLM_PROFILE=cloud` in their `.env`.
 - Entry point: `moss` → `moss.cli.main:main` (single script; `moss onto` is a subcommand registered from `cli/onto_cmd.py`).
 - Default LLM target is local Ollama (`qwen2.5:7b` at `localhost:11434`). Override via `.env` (see `.env.example`): `LLM_API_URL`, `LLM_API_KEY`, `LLM_MODEL`, `APP_HOST`, `APP_PORT`, `DEBUG`.
 
@@ -35,12 +36,19 @@ All runtime data (SQLite DB, `events.jsonl`, ontology build artifacts) lives und
 
 ```bash
 pytest                                            # all tests
-pytest tests/test_ontology_repo.py                # one of two test modules
+pytest tests/test_ontology_repo.py                # one of six test modules
 pytest tests/test_ontology_repo.py::test_dsl_validates   # single test
 pytest --cov=moss                        # coverage
 
 bash demo/run.sh                                  # interactive demo (~10 min)
 python demo/scenario.py all                       # non-interactive: init → week1-4 → final
+
+bash scripts/bundle.sh [--slim] [--skip-docker]   # offline delivery tarball (build/wheels + docker save; needs Docker on the build machine)
+bash scripts/install.sh [--no-docker]             # customer-side offline install (manifest-verified)
+
+moss backup [--out DIR]                    # online snapshot + manifest/sha256 → <workspace>/backups/<ts> (outside data dir)
+moss restore DIR [--dry-run] [--force]    # verify hashes → refuse downgrade → migrate forward → sanity → audit row
+moss doctor                               # one-shot checks: data dir / disk / DB / audit chain / reasoner / LLM / skills / inbox
 
 moss init        # interactive workspace wizard
 moss demo        # load seed data
@@ -49,7 +57,7 @@ moss onto build  # compile ontology DSL → OWL/Turtle
 moss reset       # wipe governance data (destructive — confirm with user)
 ```
 
-The CLI surface is wider than the list above — run `moss --help` before assuming a command doesn't exist. Notable others: `migrate`, `runtime`, `meeting`, `show`, `compile`, `checkpoint`, `alert`, `status`, `brief`, `attention`, `hermit`; command groups `connect` (email source), `skills` (list/load/remove), and `org` (list/show the layered organizational vocabulary — universal positions + industry archetypes). `moss onto` also has `validate | show | commit | log | diff | tag | rollback | conformance` — prefer `moss onto validate` after editing the DSL.
+The CLI surface is wider than the list above — run `moss --help` before assuming a command doesn't exist. Notable others: `migrate`, `runtime`, `meeting`, `show`, `compile`, `checkpoint`, `alert`, `status`, `brief`, `attention`, `hermit`; command groups `connect` (email source), `skills` (list/load/remove), `org` (list/show the layered organizational vocabulary — universal positions + industry archetypes), `user` (add/passwd — minimal auth, M2 D2a), and `review` (confirm-loop inbox: list/show/approve/reject/batch — extraction results need human approval before entering the graph). Standalone: `login`/`logout` (session for confirm-loop actor identity), `eval <corpus_dir>` (field-level P/R/F1 vs labeled corpus, report to docs/eval/); group `audit` (`show <entity_id>` / `list` / `verify` — field-level audit log with hash chain). `moss onto` also has `validate | show | commit | log | diff | tag | rollback | conformance` — prefer `moss onto validate` after editing the DSL.
 
 **Company archetype**: set `MOSS_ARCHETYPE` (workspace `.env`; see `moss org list` for ids: pharma/hospital/battery/internet-med) to activate industry-specialized defined classes. Without it MOSS runs in universal-governance mode — industry classes stay silent, role-alignment still works against the universal position layer. Switching company = switching this one variable.
 
@@ -62,7 +70,7 @@ CI: `.github/workflows/ci.yml` — matrix (Python 3.10/3.12 × java installed/no
 ```
 src/moss/        # sole package (src layout)
   config.py               # workspace resolution — see above
-  storage.py              # SQLite (WAL) backend
+  storage.py              # SQLite (WAL) backend + transaction()/TxScope; users/sessions/pending_extractions tables
   models.py               # Decision / Issue / Update / GovernanceGraph; compute_priority
   compiler.py             # completeness checks (ERROR if no owner/deadline)
   runtime.py              # heartbeat / alerts / auto-escalation
@@ -72,13 +80,23 @@ src/moss/        # sole package (src layout)
   owl_ontology.py         # OWL 2 DL + HermiT; falls back to pure-Python rules
   owl_compiler.py         # DSL → owlready2 TBox
   intent_agent.py llm_client.py prompts.py skills.py
+  auth.py                 # minimal users/sessions (argon2→scrypt), CLI credentials (M2 D2a)
+  review.py               # extraction confirm loop: pending_extractions inbox (M2 #25)
+  eval.py                 # corpus metrics: field-level P/R/F1, report (M2 #24)
+  backup.py               # moss backup / restore: online sqlite snapshot + manifest, verify-before-restore (M5 #36)
+  metrics.py              # in-process counters/histograms + hand-rendered Prometheus text; graph gauges from DB (M5 #37)
+  logging_setup.py        # MOSS_LOG_JSON → JSON lines on the `moss` logger (correlation from audit ctx)
+  doctor.py               # moss doctor: read-only health checks, ! degraded / ✗ fail
+  rbac.py                 # principals / 4 builtin roles / permissions / scope filtering (M3 #29; tenant-agnostic, #30 adds tenant_id)
+  reason_cache.py         # fingerprint cache for reason_graph results (M4 #10): decisions+updates+minute bucket, deepcopy on hit
+  skills/                 # bundled SKILL.md per scene (default/weekly-report/email/meeting-minutes/project-report)
   cli/                    # main.py + onto_cmd.py
-  web/                    # FastAPI server + SSE event bus + static/
-  ontorepo/               # Ontology Repo pillar (OntologyOps reference impl)
+  web/                    # FastAPI server + SSE event bus + static/ (index + inbox)
+  ontorepo/               # Ontology Repo pillar (OntologyOps reference impl); params.py = DSL `params:` thresholds, rules.py = DSL `rules:` evaluation via cwa.evaluate
   sources/                # data source adapters (base / file / email)
   commands/               # CLI subcommands (init wizard + demo seed)
   resources/ontology/     # DSL + schema + PROTOCOL.md (shipped as package data)
-tests/                    # pytest — two modules (see Test quirks)
+tests/                    # pytest + corpus/ labeled eval set (30 docs)
 demo/                     # scripted demo (simulated timeline, not real dates)
 ```
 
@@ -86,21 +104,28 @@ Untracked local dirs `bisai/`, `.omo/`, `.workbuddy/`, `.zcode/` are gitignored 
 
 ## Editing rules
 
-- **Engine layer is frozen**: `compiler.py`, `runtime.py`, `engine.py`, `owl_ontology.py`, `owl_compiler.py`, `models.py` are the product core. Do not modify them to accommodate open-sourcing. Extend instead:
+- **Engine layer is frozen**: `compiler.py`, `runtime.py`, `engine.py`, `owl_ontology.py`, `owl_compiler.py`, `models.py` are the product core. Do not modify them to accommodate open-sourcing. The freeze means: **don't change semantics or the architectural invariants; defect fixes and DSL-driven extension are allowed** (decided per Q1 of docs/研发方案 — see `docs/研发方案/子方案/M1-数据完整性与审计.md` 开发实录 for precedent). Extend instead:
   - new data source → add a `Source` subclass under `sources/`
   - new extraction scene → add `SKILL.md` in `src/moss/skills/<name>/` (bundled) or `<workspace>/data/skills/<name>/` (user-local) — the only two paths `skills.py:load_skills_from_disk()` scans. YAML frontmatter + System Prompt + Extraction Rules; auto-loaded on restart. Registration filter: must carry the governance-extraction type marker and a system prompt > 50 chars.
   - new LLM backend → adapt `llm_client.py`'s `chat()` interface
 - **Degradation is mandatory**: every optional dependency must degrade gracefully — no langchain → `Extractor`; no Java → pure-Python reasoning; no Ollama → demo preset data; no LLM → no extraction, compile only. Any new optional dep must keep this property. To test degradation: `pip uninstall langchain langgraph -y && pytest` then reinstall.
-- **Ontology is code, not hand-written OWL**: the DSL `src/moss/resources/ontology/moss.onto.yaml` is the single source of truth. Edit the DSL, run `moss onto build`. Do not hand-edit generated `.owl`/`.ttl`.
+- **Ontology is code, not hand-written OWL**: the DSL `src/moss/resources/ontology/moss.onto.yaml` is the single source of truth — including governance thresholds (`params:`: p0_window_days / stale_days / poll_interval_s) and the priority / stale rules (`rules:`, conditions are the same Expr grammar as defined classes, evaluated by `ontorepo/cwa.evaluate`; `compute_priority` and `decision_is_stale` in `models.py` just call `ontorepo/rules.py`). Edit the DSL, run `moss onto validate` (catches rule-table defects: duplicate names / identical conditions / bad `then`) then `moss onto build`. Do not hand-edit generated `.owl`/`.ttl`. `MOSS_PARAM_*` env overrides only apply with `DEBUG=true` — production thresholds must go through the DSL so they stay under `moss onto` versioning.
 - **Cross-platform**: no `fcntl` (Unix-only; SQLite WAL handles concurrency); no `Path(__file__).parent.parent` (breaks pip-installed usage); use `pathlib.Path`, not string concatenation.
-- **Two reasoning paths must not drift**: the HermiT path and the pure-Python fallback must classify identically. `test_hermit_matches_fallback` guards this (skipped without Java). If you change OWL defined classes, update the fallback in `owl_ontology.py` in the same change.
+- **Two reasoning paths must not drift**: the HermiT path and the pure-Python fallback must classify identically. `test_hermit_matches_fallback` guards this (skipped without Java). If you change OWL defined classes, update the fallback in `owl_ontology.py` in the same change. Priority is single-source by construction: both paths bind `hasPriority` to `models.compute_priority`, which evaluates the DSL `rules.priority` — after editing rules run `pytest tests/test_m4_rules.py` (128-case equivalence matrix against the pre-externalization logic) plus `tests/test_compute_priority.py`.
 
 ## Test quirks
 
-- Three test modules:
+- Nine test modules:
   - `tests/test_ontology_repo.py` — regression guard for the Ontology Repo pillar: DSL validity, protocol conformance (must be all-green), HermiT↔fallback semantic equivalence.
-  - `tests/test_compute_priority.py` — branch/boundary tests for `compute_priority` (P0–P4). Time is frozen via a module-level `NOW` constant; priority is computed from governance state, never set directly.
+  - `tests/test_compute_priority.py` — branch/boundary tests for `compute_priority` (P0–P4). Time is frozen via a module-level `NOW` constant (naive is fine — comparisons go through `models.aware()`); priority is computed from governance state, never set directly.
   - `tests/test_scenarios.py` — scenario simulations: 12 governance scenarios × 5-8 rounds of meeting/email interactions, each round = a source document (comment) + its deterministic extraction (ParsedResult/add_update) driven through the real engine→reasoner→compiler→runtime pipeline. Forces the Python-fallback reasoner via an autouse fixture; time is day-scale offsets from real `now`, and "passage of time" is simulated by backdating `last_update_at`/`created_at` then `save()`.
+  - `tests/test_m1_data_integrity.py` — M1 data-integrity guards: concurrent-write no-lost-update (threads, separate engines), unique ID generation under concurrency, multi-step transaction rollback, rev conflict (If-Match semantics), timezone roundtrip / legacy-naive backfill, diff-persist idempotency, `save()` whole-graph semantics. **Write path rule under test**: engine write methods run inside `Storage.transaction()` (BEGIN IMMEDIATE + in-place `_sync_in`); `engine.save()`/`storage.save()` is the legacy whole-graph path (reset/import/test backdating) — do NOT use it for business writes on a possibly-stale graph. Every engine write method also goes through the audit hook (`_run_audited`: snapshot → run → diff → `audit_log` rows in the same transaction, nested writes deduped via `TxScope.audit_snap`); the legacy `save()` path writes NO audit rows. Wrap callers in `engine.audit_context(actor=…, source=…, reason=…)` to attribute writes; default actor is `system`.
+  - `tests/test_m2_confirm_loop.py` — M2 confirm-loop guards: pending-not-in-graph, approve writes `field_sources` (by=llm/human + confirmed_by), reject + doc-hash dedup, batch-candidate filter, auth user/session roundtrip + scrypt fallback, Web review API (login, 401, `decided_by` only from session), eval alignment logic, corpus validity (≥30 gold ParsedResults). No LLM needed.
+  - `tests/test_m4_params.py` — M4 #8/#10: DSL param defaults, `MOSS_PARAM_*` only under DEBUG, p0-window and stale thresholds shared by `compute_priority` and `OwlCompiler`, invalid/unknown params, onto diff non-breaking, reason-cache hit/miss/force/deepcopy/minute-bucket/scoping.
+  - `tests/test_m4_rules.py` — M4 #9: DSL rules ≡ legacy priority logic over a 128-case matrix, no-match raises, structural validation, reordering rules in the DSL changes the result, stale rule, computed bridges declared end-to-end.
+  - `tests/test_m5_delivery.py` — M5 delivery guards: LLM profile resolution (ollama/vllm/cloud + error cases), egress guard fail-closed (deny + public host → SystemExit with profile+allowlist; localhost/private/`*.local`/custom allow OK; allow egress OK; per-process cache), three-state `/api/health` + `moss.healthcheck` exit codes, `SCHEMA_VERSION` persisted to meta. No Docker needed (image build itself runs on a Docker-equipped build machine via `scripts/bundle.sh`).
+- `tests/corpus/` is the labeled eval set (`NNN.txt` + `NNN.expected.json` under `<archetype>/<scene>/`); `moss eval tests/corpus` runs the real LLM pipeline against it and writes `docs/eval/` reports. Baseline numbers require a working LLM (key or local Ollama).
+- **RBAC rule (M3 #29)**: every `/api/*` route outside `_OPEN_PATHS` must carry `@protected("<perm>")` (`web/server.py`); `_build_route_perms()` runs at import and the app refuses to start if a route is undeclared. Principals resolve in `AuthMiddleware` (session cookie → user; Bearer service token → `service`; no token configured → `dev` admin). Scoped roles (`owner`, `dept_manager`) see a cropped graph via `_engine_view()`; out-of-scope reads/writes → 404 + audit `deny` row. RBAC tests: `tests/test_m3_rbac.py`.
 - `test_fallback_matches_defined_semantics` works by monkeypatching module globals on `moss.owl_ontology`: `_java_checked=True`, `_java_available=False`, `_onto_instance=None`. If you refactor those module-level names, update the test in the same change.
 - `test_hermit_matches_fallback` is `skipif` on `shutil.which("java")`. CI without Java will silently skip it.
 
