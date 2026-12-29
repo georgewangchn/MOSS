@@ -17,6 +17,18 @@ header .stat{font-size:10px;color:var(--dim);padding:2px 8px;background:rgba(255
 header .stat b{color:var(--text);font-size:12px}
 header .clock{font-size:11px;color:var(--dim);margin-left:auto}
 
+.inbox-link{font-size:11px;color:var(--accent);text-decoration:none;padding:2px 8px;border:1px solid var(--border);border-radius:3px;margin-left:auto}
+.inbox-link:hover{border-color:var(--accent)}
+header .who{font-size:11px;color:var(--green)}
+header .btn-auth{font:inherit;font-size:10px;padding:2px 8px;border-radius:3px;border:1px solid var(--border);background:transparent;color:var(--dim);cursor:pointer}
+header .clock{margin-left:8px}
+#login-box{position:fixed;inset:0;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;z-index:300}
+.login-card{background:var(--card);border:1px solid var(--border);border-radius:6px;padding:18px;width:280px;font-size:12px}
+.login-title{font-size:14px;font-weight:700;margin-bottom:6px}
+.login-hint{font-size:10px;color:var(--dim);margin-bottom:10px;line-height:1.5}
+.login-card input{width:100%;background:rgba(255,255,255,.03);border:1px solid var(--border);color:var(--text);padding:6px 10px;border-radius:4px;font:inherit;margin:4px 0}
+.login-card button{width:100%;margin-top:8px;padding:6px;border:none;border-radius:4px;background:var(--accent);color:#fff;font:inherit;font-weight:600;cursor:pointer}
+.login-err{color:var(--red);font-size:10px;margin-top:6px;min-height:12px}
 .input-bar{display:flex;gap:8px;padding:6px 16px;border-bottom:1px solid var(--border);flex-shrink:0;background:var(--card)}
 .input-bar input{flex:1;background:rgba(255,255,255,.03);border:1px solid var(--border);color:var(--text);padding:6px 12px;border-radius:4px;font:inherit}
 .input-bar input:focus{outline:none;border-color:var(--accent)}
@@ -126,8 +138,22 @@ main{flex:1;display:flex;flex-direction:column;gap:4px;padding:4px}
   <span class="stat">高危<b id="sHigh" style="color:var(--red)">-</b></span>
   <span class="stat">超期<b id="sOverdue" style="color:var(--yellow)">-</b></span>
   <span class="stat">完成<b id="sDone" style="color:var(--green)">-</b></span>
+  <a class="inbox-link" href="/inbox" title="抽取确认收件箱">📥 收件箱</a>
+  <span class="who" id="who"></span>
+  <button class="btn-auth" id="btnAuth" onclick="showLogin()">登录</button>
   <span class="clock" id="clock">--:--:--</span>
 </header>
+
+<div id="login-box" style="display:none">
+  <div class="login-card">
+    <div class="login-title">登录</div>
+    <div class="login-hint">设了服务令牌时需登录用户；首个用户用 <code>moss user add &lt;用户名&gt;</code> 创建（治理管理员）</div>
+    <input id="li-user" placeholder="用户名" autocomplete="username">
+    <input id="li-pass" type="password" placeholder="口令" autocomplete="current-password">
+    <button onclick="doLogin()">登录</button>
+    <div class="login-err" id="li-err"></div>
+  </div>
+</div>
 
 <div class="input-bar">
   <input id="docInput" placeholder="输入: ID owner 负责人 | 事项名 分配给 姓名 | 粘贴周报/邮件 (Enter)" onkeydown="if(event.key==='Enter')doIngest()">
@@ -204,6 +230,30 @@ let boardFilter='active', logFilter='all', allLogEntries=[];
 let _refreshGate=false, _debounceTimer=null;
 
 setInterval(()=>document.getElementById('clock').textContent=new Date().toLocaleTimeString('zh-CN'),1000);
+
+// ── 登录态（设了服务令牌时必须登录；dev 模式无感）──────────────
+const $=id=>document.getElementById(id);
+const _rawFetch=window.fetch.bind(window);
+window.fetch=async(...args)=>{
+  const r=await _rawFetch(...args);
+  if(r.status===401){showLogin();const e=new Error('unauthorized');e.status=401;throw e}
+  return r;
+};
+function showLogin(){const b=document.getElementById('login-box');if(b.style.display!=='flex'){b.style.display='flex';document.getElementById('li-user').focus()}}
+function hideLogin(){document.getElementById('login-box').style.display='none'}
+async function doLogin(){
+  const r=await _rawFetch('/api/login',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({username:$('li-user').value,password:$('li-pass').value})});
+  if(!r.ok){$('li-err').textContent='用户名或口令错误';return}
+  location.reload();
+}
+$('login-box').addEventListener('keydown',e=>{if(e.key==='Escape')hideLogin();if(e.key==='Enter')doLogin()});
+async function loadMe(){
+  try{const me=await (await _rawFetch('/api/me')).json();
+    if(me.username){$('who').textContent='👤 '+me.username+' · '+(me.roles||[]).join('/');$('btnAuth').textContent='退出';$('btnAuth').onclick=async()=>{await _rawFetch('/api/logout',{method:'POST'});location.reload()}}
+    else if(me.kind==='dev'){$('who').textContent='';$('btnAuth').style.display='none'}
+  }catch(e){}
+}
 
 async function refreshAll(){
   if(_refreshGate)return;
@@ -334,7 +384,10 @@ async function doIngest(){
   if(intent.intent==='AMEND'&&intent.decision_id){const body={};body[intent.field||'owner']=intent.value;try{await fetch(`/api/decisions/${intent.decision_id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});addLog('info','✅ 已更新','amend')}catch(e){addLog('error','❌ 更新失败')}refreshAll();return}
   if(intent.intent==='CHECKPOINT'){doCheckpoint();return}
   addLog('info','📥 提交至Agent提取…','ingest');const source=document.getElementById('sourceSel').value;
-  try{const r=await fetch('/api/ingest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,source})});const d=await r.json();if(d.decisions?.length){const titles=d.decisions.map(d=>d.title).join(', ');addLog('info',`✅ 提取${d.decisions.length}个决策: ${titles}`,'ingest')}else addLog('warn','⚠ Agent提取未返回结果（LLM响应超时或不可达）')}catch(e){addLog('error','❌ 请求失败: '+e.message)}
+  try{const r=await fetch('/api/ingest',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text,source})});const d=await r.json();
+  if(d.pending){addLog('info',`📥 已进待确认 ${d.pending}（${d.decisions?.length??''}）→ 收件箱确认后入图`,'ingest')}
+  else if(d.decisions?.length){const titles=d.decisions.map(d=>d.title).join(', ');addLog('info',`✅ 提取${d.decisions.length}个决策: ${titles}`,'ingest')}
+  else addLog('warn','⚠ Agent提取未返回结果（LLM响应超时或不可达）')}catch(e){addLog('error','❌ 请求失败: '+e.message)}
   refreshAll();
 }
 async function doCheckpoint(){addLog('info','🫀 治理心跳','sync');try{const r=await fetch('/api/checkpoint',{method:'POST'});const d=await r.json();if(d.alerts?.length)addLog('error',`🔔 ${d.alerts.length}个告警`,'alert');refreshAll()}catch(e){}}
@@ -411,6 +464,7 @@ async function loadRecentEvents(){
 }
 document.addEventListener('DOMContentLoaded',async()=>{
   await loadRecentEvents();
+  loadMe();
   refreshAll();
   // 轮询间隔来自治理参数 params.poll_interval_s（DSL 可配，M4 #8）；取不到用 5 s
   let pollMs=5000;

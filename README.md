@@ -56,14 +56,14 @@ moss serve     # 启动 Web 驾驶舱 → http://localhost:8000
 MOSS 内置**分层组织本体**：通用高管层（所有公司一致）+ 典型公司原型层（行业特化岗位与业务域）。选一个原型，决策的「岗位-职责对齐」自动进入推理：
 
 ```bash
-# 向导第 4 步选择公司原型（或直接改 .env）
+# 向导中选择公司原型（或直接改 .env）
 MOSS_ARCHETYPE=pharma moss hermit
 ```
 
 ```
-role_aligned      ['demo-003']      ← 首席财务官 管 财务域 → 对齐
-role_misaligned   ['demo-002']      ← 首席财务官 牵头供应商切换(供应链域) → 越权
-role_unregistered ['demo-004']      ← 「分管副总」不在词汇表 → 数据治理信号
+role_aligned       ['demo-001', 'demo-003']   ← 首席财务官 管 财务域 → 对齐
+role_misaligned    ['demo-002']              ← 首席财务官 牵头供应商切换(供应链域) → 越权
+role_unregistered  ['demo-004']              ← 「分管副总」不在词汇表 → 数据治理信号
 ```
 
 ```bash
