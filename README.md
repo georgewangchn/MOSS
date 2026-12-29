@@ -97,16 +97,13 @@ moss compile             # 岗位越权作为治理检查项进入报告
 ## 🏗️ 架构
 
 ```mermaid
-flowchart TD
-    Input["📥 输入层（零侵入）<br/>邮件 IMAP · 文档 Docx/PDF · CLI · Web"]
-    Extract["🤖 Agent 提取流水线 · LangGraph StateGraph<br/>chunker → section_extractor × N → merge → verify"]
-    Runtime["⚙️ Governance Runtime · 治理运行时<br/>Compiler 完备性 · Runtime 心跳/告警 · P0–P4 优先级"]
-    Reason["🧠 HermiT 本体推理 · OWL 2 DL<br/>23 个定义类：治理完备 · 岗位对齐 · 行业特化 · 依赖传播"]
-    Fallback["🐍 纯 Python 等价规则<br/>由同一份本体 DSL 派生"]
-
-    Input --> Extract --> Pending["✅ 确认环 · 待确认暂存<br/>人不点头，图不变 · 字段级来源标注"]
-    Pending -- "人工采纳 / 修改 / 驳回" --> Runtime --> Reason
-    Reason -. "无 Java 降级" .-> Fallback
+flowchart LR
+    Input["📥 输入<br/>邮件 · 文档 · CLI · Web"]
+    Extract["🤖 Agent 提取<br/>LangGraph 流水线"]
+    Pending["✅ 确认环<br/>人不点头，图不变"]
+    Runtime["⚙️ 治理运行时<br/>完备性 · 告警 · P0–P4"]
+    Reason["🧠 HermiT 推理<br/>OWL 2 DL · 23 定义类<br/>无 Java → 🐍 等价规则（同一份 DSL）"]
+    Input --> Extract --> Pending --> Runtime --> Reason
 ```
 
 <details>
