@@ -218,6 +218,8 @@ function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').
 function esc2(s){return String(s??'').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;')}
 
 loadMe();loadList();
+// 深链：/inbox#pe-000001 直接打开该条目详情
+if(location.hash.length>1)showDetail(location.hash.slice(1));
 </script>
 </body>
 </html>
