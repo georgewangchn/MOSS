@@ -7,7 +7,6 @@ healthcheck 模块）· schema 代数。
 构建机上无法本测试——脚本经 bash -n 语法校验，镜像构建在研发机 Docker
 环境执行（见 M5 开发实录）。不依赖 LLM 网络。
 """
-import importlib
 import json
 import sqlite3
 from pathlib import Path
@@ -18,7 +17,6 @@ from fastapi.testclient import TestClient
 import moss.config as cfgmod
 import moss.llm_client as llmcli
 from moss.storage import SCHEMA_VERSION, Storage
-
 
 LLM_ENV = ("MOSS_LLM_PROFILE", "LLM_API_URL", "LLM_API_KEY", "LLM_MODEL",
            "MOSS_LLM_EGRESS", "MOSS_LLM_ALLOW_HOSTS")
@@ -330,9 +328,10 @@ def test_restore_dry_run_and_overwrite_guard(tmp_path):
 def test_restore_refuses_when_db_in_use(tmp_path):
     """serve 占用库（排他锁拿不到）→ 拒绝并提示停服。"""
     import sqlite3
+
     from moss import backup as bk
     data = _seeded_data_dir(tmp_path, n=1)
-    out = bk.create_backup(tmp_path / "bk", data_dir=data)
+    bk.create_backup(tmp_path / "bk", data_dir=data)
     holder = sqlite3.connect(str(data / "governance.db"), isolation_level=None)
     holder.execute("BEGIN EXCLUSIVE")
     try:
@@ -426,8 +425,8 @@ def test_http_metrics_recorded_with_route_template():
 
 def test_reason_graph_timing_wrapper_records_path():
     from moss import metrics as mt
-    from moss.web import server
     from moss.models import GovernanceGraph
+    from moss.web import server
     mt.reset()
     server.reason_graph(GovernanceGraph())  # 空图：推理可跑，耗时入直方图
     assert "moss_reason_seconds_count{path=" in mt.render()
@@ -437,8 +436,9 @@ def test_reason_graph_timing_wrapper_records_path():
 def test_json_logging_fields_and_correlation(tmp_path):
     import io
     import logging
-    from moss.logging_setup import setup_logging
+
     from moss.engine import GovernanceEngine
+    from moss.logging_setup import setup_logging
     buf = io.StringIO()
     setup_logging(json_mode=True, stream=buf)
     try:

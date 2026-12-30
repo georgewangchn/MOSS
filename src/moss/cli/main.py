@@ -11,10 +11,10 @@ from rich.table import Table
 from rich.text import Text
 
 from moss import __version__
+from moss.agent_extractor import AgentExtractor
 from moss.compiler import GovernanceCompiler
 from moss.engine import GovernanceEngine
 from moss.extractor import Extractor
-from moss.agent_extractor import AgentExtractor
 from moss.models import GovernanceGraph, aware
 from moss.models import now as _now
 from moss.runtime import GovernanceRuntime
@@ -89,13 +89,14 @@ def demo():
     console.print(f"[green]✓[/green] Loaded {len(graph.decisions)} decisions, "
                   f"{len(graph.issues)} issues, {len(graph.updates)} updates")
     console.print(f"[dim]Reasoner: {mode}[/dim]")
-    console.print(f"\nRun [bold]moss serve[/bold] to start the dashboard.")
+    console.print("\nRun [bold]moss serve[/bold] to start the dashboard.")
 
 
 @main.command()
 def serve():
     """Start the web dashboard server."""
     import uvicorn
+
     from moss.config import get_config
     from moss.llm_client import assert_egress
     assert_egress()  # M5 #35：deny 档指向公网 → 启动即拒
@@ -132,7 +133,7 @@ def connect_email(provider, host, port, user, password, folder):
         lines = env_path.read_text(encoding="utf-8").splitlines()
 
     # Remove old IMAP_ lines
-    lines = [l for l in lines if not l.startswith("IMAP_")]
+    lines = [ln for ln in lines if not ln.startswith("IMAP_")]
 
     # Add new IMAP config
     lines.extend([
@@ -177,6 +178,7 @@ def daemon(interval: int, once: bool):
       moss daemon --once             # Single run (for cron)
     """
     import time as _time
+
     from moss.llm_client import assert_egress
     from moss.sources.email_source import EmailSource
 
@@ -257,9 +259,10 @@ def migrate(input_path: Optional[str]):
       moss migrate                       # Auto-detect governance_graph.json
       moss migrate -i old_data.json      # Specify input file
     """
-    from moss.storage import Storage
-    from moss.config import get_config
     from pathlib import Path as P
+
+    from moss.config import get_config
+    from moss.storage import Storage
 
     storage = Storage()
 
@@ -284,7 +287,7 @@ def migrate(input_path: Optional[str]):
     try:
         storage.import_json(input_path)
         graph = storage.load()
-        console.print(f"[green]✓ Migration complete.[/green]")
+        console.print("[green]✓ Migration complete.[/green]")
         console.print(f"  Decisions:  {len(graph.decisions)}")
         console.print(f"  Issues:     {len(graph.issues)}")
         console.print(f"  Updates:    {len(graph.updates)}")
@@ -360,7 +363,7 @@ def ingest(text: str, file_path: Optional[str], agent: Optional[bool], skill_nam
 
     # ── Skill selection ───────────────────────────────────
     # Auto-load scene skills from disk (.workbuddy/skills/meeting-*/ etc.)
-    from moss.skills import load_skills_from_disk, get_skill, match_skill, load_skill
+    from moss.skills import get_skill, load_skill, load_skills_from_disk, match_skill
     load_skills_from_disk()
 
     active_skill = None
@@ -420,7 +423,8 @@ def ingest(text: str, file_path: Optional[str], agent: Optional[bool], skill_nam
             return
         # --direct 直入图：审计记 reason=ingest-direct（M1 #18 / M2 反例用例）；
         # 登录用户须有 decision:ingest_direct（M3 #29）；未登录 = dev（机器信任）
-        from moss import auth as _auth, rbac as _rbac
+        from moss import auth as _auth
+        from moss import rbac as _rbac
         _u = _auth.load_login(engine.storage)
         if _u:
             _p = _rbac.principal_for_username(engine.storage, _u)
@@ -540,7 +544,7 @@ def ingest_email(sender: Optional[str], cc: Optional[str], subject: Optional[str
     engine = get_engine()
 
     # ── Skill selection ───────────────────────────────────
-    from moss.skills import load_skills_from_disk, get_skill, match_skill, load_skill
+    from moss.skills import get_skill, load_skill, load_skills_from_disk, match_skill
     load_skills_from_disk()
     active_skill = None
     if skill_name:
@@ -588,7 +592,8 @@ def ingest_email(sender: Optional[str], cc: Optional[str], subject: Optional[str
             return
         # --direct 直入图：审计记 reason=ingest-direct（M1 #18 / M2 反例用例）；
         # 登录用户须有 decision:ingest_direct（M3 #29）；未登录 = dev（机器信任）
-        from moss import auth as _auth, rbac as _rbac
+        from moss import auth as _auth
+        from moss import rbac as _rbac
         _u = _auth.load_login(engine.storage)
         if _u:
             _p = _rbac.principal_for_username(engine.storage, _u)
@@ -904,9 +909,10 @@ def show(decision_id: str):
 @main.command(name="reset")
 def reset_cmd():
     """Reset all governance data — clears decisions, issues, and updates."""
-    from moss.storage import Storage
-    from moss.models import GovernanceGraph
     from pathlib import Path
+
+    from moss.models import GovernanceGraph
+    from moss.storage import Storage
 
     storage = Storage()
     storage.save(GovernanceGraph())
@@ -1169,7 +1175,6 @@ def attention():
     engine = get_engine()
     from moss.compiler import GovernanceCompiler
     from moss.runtime import GovernanceRuntime
-    from datetime import datetime
 
     compiler = GovernanceCompiler()
     runtime = GovernanceRuntime(engine.graph)
@@ -1483,12 +1488,12 @@ def _run_edr_for_issue(engine: GovernanceEngine, edr_item: dict, file_path: Opti
     console.print(sep)
     console.print(f"  Issue ID:   {issue_id}")
     console.print(f"  议题:       {issue_title}")
-    console.print(f"  分类:       [cyan]Issue[/cyan] — 有待解决的矛盾")
+    console.print("  分类:       [cyan]Issue[/cyan] — 有待解决的矛盾")
     console.print()
-    console.print(f"  Evidence:   [bold red]Insufficient[/bold red] — 决策依据不足")
-    console.print(f"  原因:       缺乏同类案例、政策依据、风险评估")
+    console.print("  Evidence:   [bold red]Insufficient[/bold red] — 决策依据不足")
+    console.print("  原因:       缺乏同类案例、政策依据、风险评估")
     console.print()
-    console.print(f"  → 自动触发 [bold cyan]EDR Research Agent[/bold cyan]")
+    console.print("  → 自动触发 [bold cyan]EDR Research Agent[/bold cyan]")
     console.print(sep)
 
     # ── 2. EDR execution animation ─────────────────────────
@@ -1559,7 +1564,7 @@ def _run_edr_for_issue(engine: GovernanceEngine, edr_item: dict, file_path: Opti
             update_content = f"EDR分析完成：{issue_title}，需结合EDR报告重新评估{decision.title}"
             engine.add_update(matched_decision_id, update_content, source="edr")
             console.print(f"  [green]✓ Issue {issue_id} linked to {matched_decision_id} ({decision.title})[/green]")
-            console.print(f"  [green]✓ Update added: EDR分析结果已注入决策[/green]")
+            console.print("  [green]✓ Update added: EDR分析结果已注入决策[/green]")
 
             # Emit event
             try:
@@ -1589,7 +1594,7 @@ def _run_edr_for_issue(engine: GovernanceEngine, edr_item: dict, file_path: Opti
             raw_statement=f"EDR auto-created from Issue {issue_id}: {issue_title}",
         )
         engine.link_issue_to_decision(issue_id, new_decision.id)
-        console.print(f"  [cyan]→ No matching Decision found[/cyan]")
+        console.print("  [cyan]→ No matching Decision found[/cyan]")
         console.print(f"  [green]✓ New Decision {new_decision.id} created from Issue {issue_id}[/green]")
 
         # Emit event
@@ -1611,7 +1616,7 @@ def _run_edr_for_issue(engine: GovernanceEngine, edr_item: dict, file_path: Opti
             pass
 
     console.print()
-    console.print(f"[dim]  Ontology + Rules + Evidence = Decision[/dim]")
+    console.print("[dim]  Ontology + Rules + Evidence = Decision[/dim]")
 
 
 # ============================================================
@@ -1764,7 +1769,6 @@ def _print_compile_results(results, graph=None):
 
 def _print_decision_detail(decision_id: str, decision_title: str, graph):
     """Print detailed decision info in a beautiful box format."""
-    from datetime import datetime
     
     decision = graph.decisions.get(decision_id)
     if not decision:
@@ -1809,7 +1813,7 @@ def _print_decision_detail(decision_id: str, decision_title: str, graph):
     console.print("          moss compile")
     console.print(sep)
     console.print(f"\n{decision_id}  {decision_title}")
-    console.print(f"  [bold green]OK[/bold green]      所有治理检查通过 [dim]HermiT: GovernedDecision[/dim]")
+    console.print("  [bold green]OK[/bold green]      所有治理检查通过 [dim]HermiT: GovernedDecision[/dim]")
     console.print(f"\n{sep}")
     console.print("          ✅ 核心决策治理完备")
     console.print()
@@ -2007,9 +2011,9 @@ def review_list(status: str, limit: int):
     console.print(f"[dim]共 {len(rows)} 条 · 确认：moss review approve <id>[/dim]")
 
 
-@review.command()
+@review.command("show")
 @click.argument("pe_id")
-def show(pe_id: str):
+def review_show(pe_id: str):
     """查看原文与抽取字段（未入图）。"""
     from moss import review as _review
     from moss.storage import Storage
@@ -2218,11 +2222,12 @@ def backup(out_dir: Optional[str]):
 @click.option("--force", is_flag=True, help="覆盖现有库且不确认（跳过占用探测）")
 def restore(backup_dir: str, dry_run: bool, force: bool):
     """校验清单 → 落库 → 向前迁移 → sanity → 计数比对。校验不过库不动。"""
-    from moss import backup as _bk
     from moss import auth as _auth
+    from moss import backup as _bk
+    from moss.storage import Storage as _Storage
     actor = "system"
     try:
-        actor = _auth.load_login(Storage()) or "system"
+        actor = _auth.load_login(_Storage()) or "system"
     except Exception:
         pass
     try:
@@ -2246,6 +2251,7 @@ def restore(backup_dir: str, dry_run: bool, force: bool):
 
 
 from moss.cli.onto_cmd import onto  # noqa: E402
+
 main.add_command(onto)
 
 

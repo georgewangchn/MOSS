@@ -16,7 +16,6 @@ import ipaddress
 import json
 import logging
 import re
-import sys
 import time
 from typing import Optional
 from urllib.parse import urlparse

@@ -59,7 +59,7 @@ def load_raw(path: Path | None = None) -> dict[str, Any]:
 def validate_schema(data: dict[str, Any]) -> None:
     """用 JSON Schema 校验；聚合所有错误一次抛出。"""
     try:
-        import jsonschema
+        import jsonschema  # noqa: F401  # 可用性探测
         from jsonschema import Draft202012Validator
     except ImportError as e:  # pragma: no cover - 依赖缺失
         raise OntologyValidationError(

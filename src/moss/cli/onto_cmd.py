@@ -111,8 +111,8 @@ def build(path, commit, message):
         sys.exit(1)
 
     # 编译成内存 TBox（不加载 ABox → 产物为纯 TBox）
-    from moss.owl_ontology import GovernanceOntology
     from moss.ontorepo.export import export_owl, export_ttl
+    from moss.owl_ontology import GovernanceOntology
 
     o = GovernanceOntology()
     o._model = model
@@ -173,8 +173,9 @@ def commit(message, path):
 @onto.command()
 def log():
     """展示本体版本历史（HEAD → 根）。"""
-    from moss.ontorepo.store import OntologyStore
     from rich.table import Table
+
+    from moss.ontorepo.store import OntologyStore
     entries = OntologyStore().log()
     if not entries:
         console.print("[dim]暂无版本。先跑 `moss onto commit` 或 `moss onto build --commit`。[/dim]")
@@ -202,8 +203,8 @@ def diff(a, b, path):
           onto diff <ver>        (<ver> vs 工作区)
           onto diff <verA> <verB>
     """
-    from moss.ontorepo.store import OntologyStore, OntologyStoreError
     from moss.ontorepo.diff import diff_models
+    from moss.ontorepo.store import OntologyStore, OntologyStoreError
     store = OntologyStore()
     dsl = Path(path) if path else default_dsl_path()
 

@@ -14,11 +14,10 @@ import yaml
 from pydantic import BaseModel
 
 from .loader import (
+    _ONTOLOGY_DIR,
     OntologyValidationError,
-    default_dsl_path,
     load_raw,
     validate_schema,
-    _ONTOLOGY_DIR,
 )
 from .model import Expr, OntologyModel
 
@@ -180,6 +179,7 @@ def _reasoner_result_keys(model, raw, args):
 @register("ttl_parses")
 def _ttl_parses(model, raw, args):
     from moss.owl_ontology import _get_ontology
+
     from .export import export_ttl
     try:
         import rdflib

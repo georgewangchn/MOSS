@@ -3,15 +3,14 @@
 覆盖：DSL 缺省 / 环境覆盖仅 DEBUG 生效 / 两套推理路径读同一份阈值（compute_priority 与
 owl_compiler STALE）/ 非法值报错 / 未知键忽略 / onto diff 把参数改动判 non-breaking。
 """
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
 from moss.models import Decision, GovernanceGraph, Update, aware, compute_priority, decision_is_stale
 from moss.ontorepo import params as P
 
-
-NOW = aware(__import__("datetime").datetime(2026, 12, 27, 9, 0, 0))
+NOW = aware(datetime(2026, 12, 27, 9, 0, 0))
 
 
 @pytest.fixture(autouse=True)
@@ -56,15 +55,16 @@ def test_p0_window_boundary_follows_param(monkeypatch):
 
 def test_stale_threshold_shared_by_models_and_compiler(monkeypatch):
     from moss.compiler import OwlCompiler
-    d = Decision(id="d2", title="t", owner="张三", last_update_at=NOW - timedelta(days=4))
+    # OwlCompiler.compile 用实钟判停滞（无 now 入参），测试数据须锚定真实 now，不能用固定 NOW
+    real_now = datetime.now().astimezone()
+    d = Decision(id="d2", title="t", owner="张三", last_update_at=real_now - timedelta(days=4))
     g = GovernanceGraph(decisions={d.id: d})
-    g.updates.append(Update(id="u2", decision_id=d.id, content="进展",
-                            created_at=__import__("datetime").datetime.now() - timedelta(days=4)))
-    assert decision_is_stale(d, now=NOW) is False           # 缺省 7 天
+    g.updates.append(Update(id="u2", decision_id=d.id, content="进展", created_at=real_now - timedelta(days=4)))
+    assert decision_is_stale(d, now=real_now) is False     # 缺省 7 天
     assert [i for i in OwlCompiler().compile(g) if i.issue_type == "STALE"] == []
     monkeypatch.setenv("DEBUG", "true")
     monkeypatch.setenv("MOSS_PARAM_STALE_DAYS", "3")
-    assert decision_is_stale(d, now=NOW) is True            # 3 天制度
+    assert decision_is_stale(d, now=real_now) is True      # 3 天制度
     issues = [i for i in OwlCompiler().compile(g) if i.issue_type == "STALE"]
     # compiler 与 models 同源（阈值同读 params）；消息里的天数按编译时刻实钟计算
     import re as _re
@@ -116,8 +116,8 @@ def test_onto_diff_marks_param_change_non_breaking():
 
 def test_reason_cache_hit_miss_force_and_isolation(monkeypatch):
     from moss import reason_cache as rc
-    from moss.web import server
     from moss.models import GovernanceGraph
+    from moss.web import server
     rc.clear()
     calls = {"n": 0}
 
@@ -136,9 +136,10 @@ def test_reason_cache_hit_miss_force_and_isolation(monkeypatch):
     server.reason_graph(g, force=True)
     assert calls["n"] == 2                       # force 绕过
     # 图变化 → 指纹变化 → 重算
+    import tempfile
+
     from moss.engine import GovernanceEngine
     from moss.storage import Storage
-    import tempfile, pathlib
     tmp = tempfile.mkdtemp()
     eng = GovernanceEngine(Storage(tmp))
     eng.create_decision(title="x", owner="张三")
@@ -159,8 +160,9 @@ def test_reason_cache_hit_miss_force_and_isolation(monkeypatch):
 
 def test_reason_cache_minute_bucket_and_scoping():
     from datetime import datetime, timedelta
+
     from moss import reason_cache as rc
-    from moss.models import GovernanceGraph, Decision
+    from moss.models import Decision, GovernanceGraph
     rc.clear()
     g = GovernanceGraph(decisions={"d": Decision(id="d", title="t", owner="a")})
     t0 = datetime(2026, 12, 27, 9, 0, 30)

@@ -1,7 +1,6 @@
 """Intent Agent — 自然语言输入 → 结构化意图 + 参数提取"""
 import json
 import re
-import sys
 
 from moss.llm_client import LLMClient
 
@@ -58,13 +57,13 @@ class IntentAgent:
         # Status change: "XX已经完成了" / "XX成功了" / "XX做完了" / "XX done"
         m = re.match(r"^(.+?)\s*(?:已经完成了|已经完成|已完成|成功了|做完了|完成了|已上线|已交付|done|已解决)\s*[了。！!]*$", text, re.I)
         if m:
-            return {"intent": "AMEND", "decision_title": m.group(1).strip().rstrip("的。，,。已经已"),
+            return {"intent": "AMEND", "decision_title": m.group(1).strip().rstrip("的。，,。已经"),  # noqa: B005  # 字符集合，故意
                     "field": "status", "value": "DONE"}
 
         # Risk change: "XX是高风险" / "XX risk high"
         m = re.match(r"^(.+?)\s*(?:是高风险|风险高|risk[:\s]*high)\s*$", text, re.I)
         if m:
-            return {"intent": "AMEND", "decision_title": m.group(1).strip().rstrip("的。，,。"),
+            return {"intent": "AMEND", "decision_title": m.group(1).strip().rstrip("的。，,。"),  # noqa: B005  # 字符集合，故意
                     "field": "risk_level", "value": "HIGH"}
 
         # Checkpoint triggers

@@ -5,6 +5,25 @@
 
 ## [Unreleased]
 
+### Added（#39 CI 质量门禁 · 研发方案 P2）
+
+- **质量门禁只在 CI**，不影响运行时与降级矩阵：`ruff check .`（E9/F/B/I；不开 E501 与 UP，
+  冻结引擎层仅对遗留项做 `per-file-ignores`，文件零改动）、`mypy`（`ontorepo/` + M1–M5 新模块，范围见
+  `[tool.mypy].files`）、`scripts/ci_quality_guard.py`（业务写入不得走 legacy `save()`，
+  允许表只含 reset / 导入路径）、`pytest --cov-fail-under=50`（基线 52% − 2，仅 Java+agent 作业判定）。
+  `[dev]` extras 补 ruff / mypy；本地复现命令见 CONTRIBUTING「质量门禁」。
+
+### Fixed
+
+- `moss restore` 的审计主体取登录会话时引用了未导入的 `Storage`，`NameError` 被兜底
+  `except` 吞掉 → 主体静默回退 `system`。现正确取当前登录用户。
+- `review show` 子命令函数名 `show` 覆盖了顶层 `moss show` 的模块级名字（CLI 注册不受影响，
+  但 `main.show` 引用指向错误函数）——改名 `review_show`。
+- 清理 30+ 处未用导入 / 空 f-string、5 处 `raise … from`、`zip(strict=)` 显式化；
+  `IntentAgent` 两处 `rstrip` 多字符集合写法加注（行为不变）。
+- `test_stale_threshold_shared_by_models_and_compiler` 把 `NOW` 硬编码为 2026-12-27，
+  `OwlCompiler.compile` 用实钟——跨过 7 天阈值后即失败（日期敏感测试）。现锚定真实 now。
+
 ### Added（M4 治理内核演进 · 研发方案 P1）
 
 - **治理参数外置到 DSL**（`params:` 段，`ontorepo/params.py`）：`p0_window_days` / `stale_days` /

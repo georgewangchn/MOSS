@@ -20,7 +20,7 @@ DEFAULTS: dict[str, int] = {
     "poll_interval_s": 5,
 }
 
-_cache_key: tuple | None = None
+_cache_key: tuple | None = None   # (path, mtime_ns, size, debug, env_overrides)
 _cache: dict[str, Any] = {}
 
 
@@ -36,8 +36,8 @@ def _debug() -> bool:
     return os.getenv("DEBUG", "").strip().lower() in ("1", "true", "yes", "on")
 
 
-def _env_overrides() -> dict:
-    out = {}
+def _env_overrides() -> dict[str, str]:
+    out: dict[str, str] = {}
     if not _debug():
         return out
     for k in DEFAULTS:
@@ -60,6 +60,7 @@ def _coerce(name: str, raw: Any) -> int:
 def get_params(path: Path | None = None, refresh: bool = False) -> dict[str, int]:
     """返回合并后的治理参数（正整数）。未知键（非 DEFAULTS）忽略并告警。"""
     global _cache_key, _cache
+    key: tuple[Any, ...]
     from moss.ontorepo.loader import default_dsl_path
     p = Path(path) if path else default_dsl_path()
     try:

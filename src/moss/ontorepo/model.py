@@ -115,7 +115,7 @@ def _norm(s: str) -> str:
     "首席财务官（分管财务）" → "首席财务官"；"CFO " → "cfo"。
     """
     t = s.strip().lower()
-    for open_b, close_b in (("（", "）"), ("(", ")")):
+    for open_b, _close_b in (("（", "）"), ("(", ")")):
         if open_b in t:
             t = t.split(open_b)[0].strip()
     return t

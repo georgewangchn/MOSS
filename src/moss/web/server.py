@@ -1,31 +1,33 @@
-from datetime import datetime
 from pathlib import Path
 from typing import Optional
+
 from dotenv import load_dotenv
+
 load_dotenv()
 import asyncio
 import copy
 import json
 import os
 import uuid
-from fastapi import FastAPI, Header, HTTPException, Request, Depends, Security
+
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, StreamingResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.routing import Match
 
+from moss import metrics as _metrics
+from moss import rbac as _rbac
 from moss.agent_extractor import AgentExtractor
 from moss.compiler import GovernanceCompiler
 from moss.engine import GovernanceEngine
 from moss.intent_agent import IntentAgent
-from moss.models import DecisionStatus, Escalation, RiskLevel, parse_dt
+from moss.models import DecisionStatus, RiskLevel, parse_dt
 from moss.owl_ontology import reason_graph as _reason_graph_impl
-from moss import metrics as _metrics
-from moss import rbac as _rbac
 from moss.runtime import GovernanceRuntime
-from moss.storage import RevConflict
+from moss.storage import RevConflict, Storage
 from moss.web.event_bus import event_bus, load_events
 
 app = FastAPI(title="MOSS")
@@ -39,6 +41,7 @@ def reason_graph(graph, force: bool = False):
     owl_ontology（冻结层）零改动。
     """
     import shutil as _shutil
+
     from moss import reason_cache
     path = "hermit" if _shutil.which("java") else "python"
     if not force:
@@ -391,9 +394,9 @@ def health():
     注意 llm 探测最多 5s；compose healthcheck 30s 周期下可接受。
     """
     import shutil as _shutil
+
     from moss import __version__ as _ver
     from moss.config import get_config as _gc
-    from moss.storage import SCHEMA_VERSION as _SCHEMA_VER
 
     db_ok, schema_version = _health_db()
     java = bool(_shutil.which("java"))
@@ -413,7 +416,7 @@ def health():
     }
 
 
-def _health_db(storage: "Storage | None" = None) -> tuple[bool, int | None]:
+def _health_db(storage: Storage | None = None) -> tuple[bool, int | None]:
     """DB 可用性 + schema 代数（轻量探测，不加载整图；可传入指定 Storage 供测试）。"""
     try:
         from moss.storage import Storage as _Storage
@@ -503,7 +506,7 @@ async def review_approve(pe_id: str, req: ApproveRequest, request: Request):
         outcome = _review.approve_pending(engine, engine.storage, pe_id, req.overrides, actor,
                                           source="web", actor_id=_rbac.current_principal().actor)
     except ValueError as e:
-        raise HTTPException(status_code=409, detail=str(e))
+        raise HTTPException(status_code=409, detail=str(e)) from e
     for d in outcome["created"]:
         await event_bus.emit("decision_created", {
             "id": d.id, "title": d.title, "owner": d.owner,
@@ -529,7 +532,7 @@ async def review_reject(pe_id: str, req: RejectRequest, request: Request):
     try:
         _review.reject_pending(engine.storage, pe_id, req.reason, actor, source="web")
     except ValueError as e:
-        raise HTTPException(status_code=409, detail=str(e))
+        raise HTTPException(status_code=409, detail=str(e)) from e
     await event_bus.emit("pending_rejected", {"id": pe_id, "by": actor})
     return {"rejected": pe_id, "actor": actor}
 
@@ -611,7 +614,7 @@ async def amend_decision(decision_id: str, req: AmendRequest, request: Request,
         try:
             expected_rev = int(if_match.strip().strip('"'))
         except ValueError:
-            raise HTTPException(400, "If-Match 应为决策的 rev 整数（如 \"3\"）")
+            raise HTTPException(400, "If-Match 应为决策的 rev 整数（如 \"3\"）") from None
 
     try:
         with engine.audit_context(actor=actor, source="web"), engine.transaction() as tx:
@@ -641,7 +644,7 @@ async def amend_decision(decision_id: str, req: AmendRequest, request: Request,
                 "message": str(e),
                 "current": current.model_dump(mode="json") if current else None,
             },
-        )
+        ) from e
 
     decision = engine.get_decision(decision_id)
     await event_bus.emit("decision_updated", {
@@ -764,7 +767,6 @@ def hermit(force: int = 0):
 @app.get("/api/metrics")
 @protected("metrics:read")
 def metrics_endpoint():
-    import io
     from moss import metrics
     body = metrics.render(metrics.collect_graph_gauges())
     return PlainTextResponse(body, media_type="text/plain; version=0.0.4; charset=utf-8")
@@ -849,6 +851,7 @@ async def shutdown():
 
 if __name__ == "__main__":
     import os
+
     import uvicorn
     host = os.getenv("APP_HOST", "0.0.0.0")
     port = int(os.getenv("APP_PORT", "8000"))

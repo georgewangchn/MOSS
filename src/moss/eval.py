@@ -13,11 +13,11 @@
 
 import json
 import re
-from datetime import datetime
 from pathlib import Path
 
 from moss.config import get_config
-from moss.models import Decision, decision_domain, now as _now
+from moss.models import Decision, decision_domain
+from moss.models import now as _now
 
 DECISION_FIELDS = ("title", "owner", "deadline", "owner_role", "domain")
 TITLE_MATCH_THRESHOLD = 0.7
@@ -249,7 +249,7 @@ def _write_report(per_doc, overall, model, corpus_dir) -> Path:
         f"# 抽取度量基线 · {date} · {model}",
         "",
         f"- 语料：`{corpus_dir}`（{len(per_doc)} 份）",
-        f"- 链路：AgentExtractor（真实 LLM；无 langchain 时降级 Extractor）",
+        "- 链路：AgentExtractor（真实 LLM；无 langchain 时降级 Extractor）",
         f"- 对齐：`_title_match_score ≥ {TITLE_MATCH_THRESHOLD}`（与引擎去重阈值一致）",
         "",
         "## 总览",

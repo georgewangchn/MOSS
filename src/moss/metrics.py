@@ -13,7 +13,6 @@ import threading
 import time
 from collections import defaultdict, deque
 from contextlib import contextmanager
-from typing import Iterable
 
 _LOCK = threading.RLock()
 _counters: dict = defaultdict(lambda: defaultdict(float))   # name -> {(k, v): value}

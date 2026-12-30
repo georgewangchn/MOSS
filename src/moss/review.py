@@ -12,15 +12,14 @@
 import hashlib
 import json
 import re
-from datetime import datetime
 
 from moss.models import (
     Decision,
     ParsedResult,
     decision_domain,
     decision_role_unregistered,
-    now as _now,
 )
+from moss.models import now as _now
 
 # 可人工覆盖的字段（其余字段丢弃并提示）
 OVERRIDABLE_FIELDS = (

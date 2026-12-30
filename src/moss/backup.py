@@ -19,7 +19,6 @@ import json
 import os
 import shutil
 import sqlite3
-from datetime import datetime
 from pathlib import Path
 
 from moss import __version__

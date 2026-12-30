@@ -51,7 +51,7 @@ def test_concurrent_updates_no_lost_update(tmp_path):
     check = fresh_engine(tmp_path)
     titles = {check.get_decision(d1).title, check.get_decision(d2).title}
     assert titles == {"A-24", "B-24"}          # 各自最后一次写都在
-    updates = check.graph.get_decision_updates(d1)
+    check.graph.get_decision_updates(d1)
     # d1/d2 的 update 链不受并发影响
     assert all(u.decision_id in (d1, d2) for u in check.graph.updates)
 
@@ -269,7 +269,7 @@ def test_overdue_consistent_across_timezone_interpretation():
     # naive wall（按工作区时区解释）与 aware 同域比较，不抛 TypeError
     d2 = Decision(id="y", title="t", deadline=datetime(2026, 12, 25, 23, 30), status="OPEN", owner="张三")
     decision_is_overdue(d2, now=now_utc)          # 不抛异常即可（值随解释域而定）
-    aware(d2.deadline) is not None
+    _ = aware(d2.deadline) is not None
 
 
 def test_naive_and_aware_never_mix_in_priority():

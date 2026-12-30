@@ -43,7 +43,8 @@ def validate_rules(model: OntologyModel) -> list[str]:
             problems.append(f"未知规则组 {group!r}；可用：{list(GROUPS)}")
     for group in GROUPS:
         items = (rules.get(group) if isinstance(rules, dict) else None) or []
-        names, conds = set(), {}
+        names: set[str] = set()
+        conds: dict[str, object] = {}
         for i, rule in enumerate(items):
             if not isinstance(rule, dict) or "when" not in rule or "then" not in rule or "name" not in rule:
                 problems.append(f"rules.{group}[{i}] 需含 name / when / then")
@@ -120,7 +121,7 @@ def evaluate_group(group: str, subject, graph, now: datetime | None, default=Non
     from .cwa import evaluate
     _, d = _load()
     g = _graph_or_empty(graph)
-    for when, then, name in d[group]:
+    for when, then, _name in d[group]:
         if evaluate(when, subject, g, d["binding"], defined=d["defined"], now=now):
             return then
     if default is not None:

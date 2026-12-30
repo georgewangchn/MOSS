@@ -1,9 +1,7 @@
 """moss init — workspace initialization wizard."""
 
-import os
 import secrets
-import sys
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import click
 from rich.console import Console
@@ -11,6 +9,9 @@ from rich.panel import Panel
 
 from moss.config import get_workspace
 from moss.owl_ontology import _check_java
+
+if TYPE_CHECKING:  # pragma: no cover - 仅注解用
+    from moss.storage import Storage
 
 console = Console()
 
@@ -243,7 +244,11 @@ def run_init():
 def load_demo_seed(storage: "Storage | None" = None):
     """Load demo seed data into the database."""
     from moss.models import (
-        Assignment, Decision, GovernanceGraph, Issue, Update,
+        Assignment,
+        Decision,
+        GovernanceGraph,
+        Issue,
+        Update,
     )
     from moss.storage import Storage
 

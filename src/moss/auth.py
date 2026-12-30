@@ -92,8 +92,8 @@ def create_user(storage, username: str, password: str, display_name: str | None 
         conn.execute("INSERT OR IGNORE INTO user_roles (user_id, role_id, department) VALUES (?,?,NULL)",
                      (uid, role))
         return uid
-    except sqlite3.IntegrityError:
-        raise ValueError(f"用户名已存在：{username}")
+    except sqlite3.IntegrityError as e:
+        raise ValueError(f"用户名已存在：{username}") from e
     finally:
         conn.close()
 

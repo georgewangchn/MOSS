@@ -17,7 +17,6 @@
 """
 
 import contextvars
-import json
 from dataclasses import dataclass, field
 from typing import Iterable, Optional
 

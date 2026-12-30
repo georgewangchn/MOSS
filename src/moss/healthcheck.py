@@ -18,6 +18,7 @@ def _http_health() -> dict | None:
     """优先问运行中的 Web 服务（最真实——覆盖 serve 进程本身）。"""
     try:
         import httpx
+
         from moss.config import get_config
         port = get_config().app.port
         r = httpx.get(f"http://127.0.0.1:{port}/api/health", timeout=3.0)

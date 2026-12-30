@@ -8,11 +8,9 @@ from typing import Annotated, List, TypedDict
 # LangChain/LangGraph imports are deferred to enable graceful degradation.
 # When langchain/langgraph are not installed, AgentExtractor falls back to
 # the simpler Extractor (httpx-based) for document processing.
-
 from moss.config import get_config
 from moss.models import (
     Assignment,
-    CompileIssue,
     Decision,
     GovernanceGraph,
     Issue,

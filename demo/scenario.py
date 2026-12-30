@@ -6,11 +6,12 @@
 """
 import sys
 from datetime import datetime
-from moss.engine import GovernanceEngine
-from moss.storage import Storage
+
 from moss.compiler import GovernanceCompiler
-from moss.models import GovernanceGraph
+from moss.engine import GovernanceEngine
 from moss.owl_ontology import reason_graph
+from moss.storage import Storage
+
 
 def d(y,m,d,h=9): return datetime(y,m,d,h)
 
@@ -97,7 +98,7 @@ def print_status(stage_date):
         if d2.risk_level != "HIGH":
             d2.risk_level = "HIGH"
             engine.update_decision("260602", risk_level="HIGH")
-            print(f"  🔗 依赖链: D008超期 → D002自动升级HIGH")
+            print("  🔗 依赖链: D008超期 → D002自动升级HIGH")
 
     engine.save()
 
@@ -208,7 +209,7 @@ def run_final():
     header("月底复盘 (7月1日)")
     now = d(2026,7,1)
     stats = compute_stats(graph, now)
-    alerts = checkpoint_alerts(graph, now)
+    _alerts = checkpoint_alerts(graph, now)   # 调用心跳以驱动自动升级；返回值在演示中不展示
     classified = reason_graph(graph)
 
     # 计算真实指标
@@ -220,11 +221,11 @@ def run_final():
 
     stale_14d = sum(1 for dec in graph.decisions.values()
                     if dec.status!="DONE" and dec.last_update_at and (now-dec.last_update_at).days>=14)
-    forgotten = sum(1 for dec in graph.decisions.values()
+    _forgotten = sum(1 for dec in graph.decisions.values()
                     if dec.status!="DONE" and dec.last_update_at and (now-dec.last_update_at).days>=25)
 
     # 推估无MOSS对照
-    no_ops_lost = stats['no_owner'] + stats['no_deadline'] + stale_14d
+    _no_ops_lost = stats['no_owner'] + stats['no_deadline'] + stale_14d
     no_ops_done = max(0, stats['done'] - 3)
 
     print(f"""

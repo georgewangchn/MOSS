@@ -23,7 +23,6 @@ import threading
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
 
 from moss.config import get_config
 from moss.models import (
@@ -32,8 +31,8 @@ from moss.models import (
     GovernanceGraph,
     Issue,
     Update,
-    now as _now,
 )
+from moss.models import now as _now
 
 # schema 代数（meta 表 schema_version；只许向前迁移）：
 #   1 = 初始 schema（decisions/issues/updates/assignments/edges/meta）
@@ -753,7 +752,7 @@ def _iso(dt: datetime | None) -> str | None:
 
 def _row_changed(row: sqlite3.Row, vals: tuple, cols: tuple) -> bool:
     """按列名比较（老库经 _migrate 追加列后物理列序不定，不依赖 SELECT * 位置）。"""
-    for name, v in zip(cols, vals):
+    for name, v in zip(cols, vals, strict=False):
         if row[name] != v:
             return True
     return False

@@ -6,12 +6,12 @@
 不依赖 LLM：暂存与确认用手工构造的 ParsedResult；抽取质量度量只测
 `evaluate_document` 的对齐与计数（真实基线由 `moss eval` 在语料上产出）。
 """
-import time
 from pathlib import Path
 
 import pytest
 
-from moss import auth, review as rv
+from moss import auth
+from moss import review as rv
 from moss.engine import GovernanceEngine
 from moss.eval import evaluate_document
 from moss.models import ParsedResult

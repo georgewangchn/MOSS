@@ -5,7 +5,7 @@ For unsupported formats, falls back to raw text read.
 """
 
 from pathlib import Path
-from typing import List, Optional
+from typing import List
 
 from moss.sources.base import BaseSource, RawDoc
 
