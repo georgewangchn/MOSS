@@ -299,7 +299,6 @@ moss onto conformance [--json]   # 符合性自证报告（18 条款，core + go
 - [ ] **Branch / Merge** — 本体版本库分支模型
 - [ ] **dependsOn 传递性** — 属性特征语法（间接依赖链传播）
 - [ ] **SSO（OIDC）** — 对接企业身份提供方
-- [ ] **CI 质量门禁** — ruff / mypy / 覆盖率阈值
 
 <details>
 <summary><b>已完成（v0.2.x）</b></summary>
@@ -315,6 +314,7 @@ moss onto conformance [--json]   # 符合性自证报告（18 条款，core + go
 - [x] 推理结果缓存 — 指纹缓存（分钟桶），驾驶舱轮询零开销
 - [x] 审计 / 权限 / 备份 / 可观测 — 字段级审计 + 哈希链、四角色 RBAC、备份恢复、`/api/health` `/api/metrics`、`moss doctor`
 - [x] 容器与离线交付 — Dockerfile（含 JRE / slim）、离线包与安装脚本、LLM 三档 + 出网拦截
+- [x] CI 质量门禁 — ruff（E9/F/B/I）· mypy（ontorepo + 新模块）· 覆盖率 ≥50% · `save()` 架构守卫
 
 </details>
 
@@ -329,6 +329,7 @@ Issue / PR 均欢迎。开发环境与规范见 [CONTRIBUTING.md](CONTRIBUTING.m
 ```bash
 pip install -e ".[agent,dev]"
 pytest                                              # 156 个测试（9 个模块），含 HermiT 等价哨兵
+ruff check . && mypy && python scripts/ci_quality_guard.py   # 质量门禁（覆盖率阈值见 CONTRIBUTING）
 moss onto conformance                               # 协议符合性须全绿
 ```
 
@@ -356,7 +357,7 @@ moss onto conformance                               # 协议符合性须全绿
 
 | 文档 | 内容 |
 |------|------|
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | 开发环境、分层许可、提交规范、发布流程 |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) | 开发环境、质量门禁、分层许可、提交规范、发布流程 |
 | [`src/moss/resources/ontology/moss.onto.yaml`](src/moss/resources/ontology/moss.onto.yaml) | 本体 DSL + 组织词汇表（唯一事实源） |
 | [`src/moss/resources/ontology/PROTOCOL.md`](src/moss/resources/ontology/PROTOCOL.md) | OntologyOps Ontology Repo 协议契约（MOSS 为参考实现） |
 

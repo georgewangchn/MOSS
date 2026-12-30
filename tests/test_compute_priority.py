@@ -6,8 +6,6 @@ priority computation is caught immediately.
 """
 from datetime import datetime, timedelta
 
-import pytest
-
 from moss.models import (
     Decision,
     GovernanceGraph,

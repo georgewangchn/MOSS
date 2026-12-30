@@ -22,7 +22,8 @@ _MAX_ENTRIES = 16          # 按范围键（租户 / 原型 / 范围指纹）各
 
 def graph_fingerprint(graph, now: datetime | None = None) -> str:
     h = hashlib.blake2b(digest_size=16)
-    now = aware(now) if now else datetime.now().astimezone()
+    n = aware(now) if now is not None else None
+    now = n if n is not None else datetime.now().astimezone()
     for d in sorted(graph.decisions.values(), key=lambda d: d.id):
         h.update(f"{d.id}|{d.owner}|{d.deadline}|{d.status}|{d.risk_level}|{d.last_update_at}"
                  f"|{d.owner_role}|{d.domain}|{d.department}|{d.depends_on}|{d.issue_id}\n".encode())

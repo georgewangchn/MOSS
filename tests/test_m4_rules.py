@@ -8,11 +8,19 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from moss.models import (Decision, GovernanceGraph, Update, aware, compute_is_due_soon,
-                         compute_is_stale_raw, compute_priority, decision_is_stale)
+from moss.models import (
+    Decision,
+    GovernanceGraph,
+    Update,
+    aware,
+    compute_is_due_soon,
+    compute_is_stale_raw,
+    compute_priority,
+    decision_is_stale,
+)
+from moss.ontorepo import params as P
 from moss.ontorepo import rules as R
 from moss.ontorepo.loader import default_dsl_path, load_model
-from moss.ontorepo import params as P
 
 NOW = aware(datetime(2026, 12, 27, 9, 0, 0))
 
@@ -93,7 +101,8 @@ def test_validate_rules_structural_checks(tmp_path):
     unknown_group = model_with({"priority": [{"name": "a", "when": {"type": "class", "name": "Decision"}, "then": "P4"}], "magic": []})
     assert any("未知规则组" in p for p in R.validate_rules(unknown_group))
     # loader 层：规则缺陷 → moss onto validate 失败（then 非法值由 validate_rules 拦）
-    from moss.ontorepo.loader import OntologyValidationError, load_model as lm
+    from moss.ontorepo.loader import OntologyValidationError
+    from moss.ontorepo.loader import load_model as lm
     bad_file = tmp_path / "bad.onto.yaml"
     bad_file.write_text(src.replace("then: P3}", "then: P3X}"), encoding="utf-8")
     with pytest.raises(OntologyValidationError, match="规则表校验失败"):

@@ -40,7 +40,7 @@ pip install -e ".[agent,dev]"
 | Extras | 说明 | 安装命令 |
 |--------|------|----------|
 | `[agent]` | LangGraph Agent 提取（并行分块 + refine 回环） | `pip install -e ".[agent]"` |
-| `[dev]` | 测试工具（pytest, pytest-cov） | `pip install -e ".[dev]"` |
+| `[dev]` | 测试 + 质量门禁工具（pytest, pytest-cov, ruff, mypy） | `pip install -e ".[dev]"` |
 
 HermiT 完整推理需要系统 Java 11+（pip 不安装 JDK，运行时自动检测；无 Java 自动降级为纯 Python 推理）。
 
@@ -126,6 +126,19 @@ pytest tests/test_ontology_repo.py
 # 覆盖率
 pytest --cov=moss
 ```
+
+### 质量门禁
+
+CI 的 `quality` 作业跑四项，本地同一条命令可复现（需 Java 11+，覆盖率基线在 Java + agent 齐备环境测得）：
+
+```bash
+ruff check .                                          # E9 / F / B / I（配置在 pyproject [tool.ruff]）
+mypy                                                  # ontorepo/ + M1–M5 新模块（范围见 [tool.mypy].files）
+python scripts/ci_quality_guard.py                    # 业务写入不得走 legacy save()（架构不变量）
+pytest --cov=moss --cov-fail-under=50                 # 覆盖率阈值 = 基线 52% − 2 点
+```
+
+规则取舍：不开 E501（CLI 帮助文案天然长行）与 UP（全包语法升级另立任务）；引擎层冻结文件只为既有遗留项做 `per-file-ignores` 豁免，**不要为了过 lint 改冻结文件**。新增 `save()` 调用点只允许 reset / 导入路径，并须登记到 `scripts/ci_quality_guard.py` 的允许表。
 
 ### 降级模式测试
 

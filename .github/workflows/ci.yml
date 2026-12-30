@@ -102,3 +102,29 @@ jobs:
               scope(a.positions)
           print(f"DSL OK: {len(m.defined_classes)} defined classes, {len(m.org.archetypes)} archetypes")
           PY
+
+  quality:
+    name: quality gate (ruff · mypy · coverage ≥50 · save() guard)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      # 覆盖率基线在 Java + agent 齐备的组合上测得（52%），阈值 = 基线 − 2 点；只在门禁作业判定，
+      # test 矩阵的降级组合（无 Java 时 HermiT 路径不可达）不设阈值。
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Install
+        run: pip install -e ".[agent,dev]"
+      - name: ruff（E9/F/B/I；冻结引擎层仅豁免遗留项，见 pyproject per-file-ignores）
+        run: ruff check .
+      - name: mypy（ontorepo/ + M1–M5 新模块，范围见 pyproject [tool.mypy].files）
+        run: mypy
+      - name: 架构不变量守卫（业务写入不得走 legacy save()）
+        run: python scripts/ci_quality_guard.py
+      - name: 覆盖率阈值
+        run: pytest --cov=moss --cov-report=term --cov-fail-under=50

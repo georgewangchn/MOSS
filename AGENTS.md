@@ -61,9 +61,9 @@ The CLI surface is wider than the list above — run `moss --help` before assumi
 
 **Company archetype**: set `MOSS_ARCHETYPE` (workspace `.env`; see `moss org list` for ids: pharma/hospital/battery/internet-med) to activate industry-specialized defined classes. Without it MOSS runs in universal-governance mode — industry classes stay silent, role-alignment still works against the universal position layer. Switching company = switching this one variable.
 
-There is **no lint, typecheck, or formatter config** in this repo (no ruff/mypy config files; pyproject `[dev]` only pulls pytest + pytest-cov). CONTRIBUTING.md mentions ruff/mypy aspirationally — they are not wired up. Do not claim a lint/typecheck gate exists.
+**Quality gate (#39, CI-only)**: `[tool.ruff]` / `[tool.mypy]` live in `pyproject.toml`. `ruff check .` enforces E9/F/B/I on the whole repo (E501 and UP deliberately off; frozen engine files carry targeted `per-file-ignores` (engine / owl_ontology / owl_compiler) for legacy B007/F401 + import order I001 — do not edit them to satisfy lint). `mypy` checks `ontorepo/` + the M1–M5 modules listed in `[tool.mypy].files` (frozen engine files are out of scope). `scripts/ci_quality_guard.py` forbids business write paths from calling the legacy whole-graph `save()` (allowance list inside the script). Coverage gate `--cov-fail-under=50` is measured on the Java+agent job only (baseline 52%). Run locally: `ruff check . && mypy && python scripts/ci_quality_guard.py && pytest --cov=moss --cov-fail-under=50`. Tools come with `pip install -e ".[dev]"`.
 
-CI: `.github/workflows/ci.yml` — matrix (Python 3.10/3.12 × java installed/none × langchain installed/none, 6 jobs) + DSL static-check job. The `java=installed` jobs are the only place `test_hermit_matches_fallback` actually runs; `java=none` jobs guard the degradation matrix. Local verification remains `pytest`.
+CI: `.github/workflows/ci.yml` — matrix (Python 3.10/3.12 × java installed/none × langchain installed/none, 6 jobs) + DSL static-check job + `quality` job (ruff · mypy · save() guard · coverage ≥50). The `java=installed` jobs are the only place `test_hermit_matches_fallback` actually runs; `java=none` jobs guard the degradation matrix. Local verification: the quality-gate command above plus `pytest`.
 
 ## Project layout
 

@@ -36,6 +36,8 @@ agent = [
 dev = [
     "pytest>=8.0",
     "pytest-cov>=4.0",
+    "ruff>=0.6",
+    "mypy>=1.10",
 ]
 
 [project.scripts]
@@ -67,3 +69,53 @@ moss = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"
+
+# ── 质量门禁（#39）：只在 CI 执行，不影响运行时 ─────────────────────────────
+[tool.ruff]
+target-version = "py310"
+line-length = 120          # isort 换行宽度（E501 未开，不限制源码行宽）
+extend-exclude = ["src/moss_owl.egg-info", "build", "dist", "bisai", ".omo", ".workbuddy", ".zcode", "promo"]
+
+[tool.ruff.lint]
+# E9/F：真错误（未定义名、未用导入/变量）；B：常见 bug 模式；I：导入顺序。
+# 不开 E501（CLI 帮助文案与断言表天然长行）；UP 全包升级另立任务。
+select = ["E9", "F", "B", "I"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["moss"]
+
+[tool.ruff.lint.per-file-ignores]
+# 引擎层冻结（AGENTS.md）：不为了 lint 改语义文件；遗留项显式豁免而非修改
+"src/moss/engine.py" = ["B007", "I001"]
+"src/moss/owl_ontology.py" = ["F401", "I001"]
+"src/moss/owl_compiler.py" = ["I001"]
+# 可用性探测 / 字符集合 strip 属有意为之
+"src/moss/intent_agent.py" = ["B005"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+check_untyped_defs = true
+warn_unused_ignores = false
+warn_redundant_casts = true
+no_implicit_optional = true
+# 范围：ontorepo/ + M1–M5 新模块起步（files 显式列出）；引擎层冻结文件暂不入检
+files = [
+    "src/moss/ontorepo",
+    "src/moss/rbac.py",
+    "src/moss/review.py",
+    "src/moss/auth.py",
+    "src/moss/backup.py",
+    "src/moss/metrics.py",
+    "src/moss/doctor.py",
+    "src/moss/reason_cache.py",
+    "src/moss/logging_setup.py",
+]
+
+[tool.coverage.run]
+source = ["moss"]
+branch = false
+
+[tool.coverage.report]
+# 阈值 = 基线（见 CI quality job）− 2 点，防回退不逼补测
+show_missing = false
