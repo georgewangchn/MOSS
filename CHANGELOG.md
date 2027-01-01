@@ -13,6 +13,9 @@
   **反馈是信息不是裁决**：不改 `status / progress / risk`——决策 owner 声明 `DONE`，MoDou 独立
   评估，两个来源分开，分歧即信号（`moss show` 可见）。`feedback_id` 幂等；未匹配 id 与坏文件
   逐条列出、退出 1。注：`OPEN` 决策收到首条反馈会转 `RUNNING`（`add_update` 既有语义）。
+- **`moss feedback-status`**：决策层验收分布——已评估数、结论分布（PASS / DEVIATION /
+  INCONCLUSIVE / BLOCKED）、未评估数，以及 **DONE 但未经独立评估**的数。只报告不设门：
+  按范围声明，非软件决策本就不经 MoDou。`moss show` 加「MoDou 验收」行显示最新结论。
 
 ### Added（M6 决策契约与导出 · 研发方案 P1）
 
