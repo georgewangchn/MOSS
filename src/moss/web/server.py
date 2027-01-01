@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 from dotenv import load_dotenv
 
@@ -242,6 +242,10 @@ class AmendRequest(BaseModel):
     title: Optional[str] = None
     progress: Optional[float] = None
     risk_level: Optional[RiskLevel] = None
+    goal: Optional[str] = None
+    acceptance_criteria: Optional[List[str]] = None
+    evidence_requirements: Optional[List[str]] = None
+    constraints: Optional[List[str]] = None
 
 
 def get_engine():
@@ -630,7 +634,8 @@ async def amend_decision(decision_id: str, req: AmendRequest, request: Request,
             kwargs = {}
             if req.deadline:
                 kwargs["deadline"] = parse_dt(req.deadline)
-            for k in ("title", "progress", "risk_level", "department"):
+            for k in ("title", "progress", "risk_level", "department",
+                      "goal", "acceptance_criteria", "evidence_requirements", "constraints"):
                 v = getattr(req, k, None)
                 if v is not None:
                     kwargs[k] = v

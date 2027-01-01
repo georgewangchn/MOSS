@@ -214,6 +214,7 @@ const L={
   atype:{OVERDUE:'超期',HIGH_RISK:'高风险',STALE:'停滞',NO_PROGRESS:'无进展',BLOCKED:'已阻塞'}
 };
 function fd(d){return d?d.substring(0,10):'—'}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function flu(d){
   if(!d)return'—';
   try{const dt=new Date(d);const now=new Date();const diff=now-dt;
@@ -416,6 +417,11 @@ async function showDetail(did){
   h+=`<div class="detail-field"><span class="label">进度</span>${d.progress||0}%</div>`;
   h+=`<div class="detail-field"><span class="label">负责人</span>${d.owner||'<span style=\"color:var(--red)\">未分配</span>'}</div>`;
   h+=`<div class="detail-field"><span class="label">截止</span>${fd(d.deadline)}</div>`;
+  h+=`<div class="detail-field"><span class="label">版本</span>MOSS-DEC-${d.id}@v${d.version}</div>`;
+  if(d.goal)h+=`<div class="detail-field"><span class="label">目标</span>${esc(d.goal)}</div>`;
+  for(const [k,label] of [['acceptance_criteria','验收标准'],['evidence_requirements','证据要求'],['constraints','约束']]){
+    if(d[k]&&d[k].length)h+=`<div class="detail-field"><span class="label">${label}</span>${d[k].map(esc).join('；')}</div>`;
+  }
   h+=`<div class="detail-field"><span class="label">创建</span>${fd(d.created_at)}</div>`;
   h+=`<div class="detail-field"><span class="label">来源</span>${d.source||'—'}</div>`;
   if(d.raw_statement)h+=`<div style="margin-top:4px;padding:4px 6px;background:rgba(255,255,255,.02);border-radius:3px;font-size:10px;color:var(--dim)">📝 ${d.raw_statement}</div>`;
