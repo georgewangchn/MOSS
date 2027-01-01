@@ -104,7 +104,7 @@ Untracked local dirs `bisai/`, `.omo/`, `.workbuddy/`, `.zcode/` are gitignored 
 
 ## Editing rules
 
-- **Engine layer is frozen**: `compiler.py`, `runtime.py`, `engine.py`, `owl_ontology.py`, `owl_compiler.py`, `models.py` are the product core. Do not modify them to accommodate open-sourcing. The freeze means: **don't change semantics or the architectural invariants; defect fixes and DSL-driven extension are allowed** (decided per Q1 of docs/研发方案 — see `docs/研发方案/子方案/M1-数据完整性与审计.md` 开发实录 for precedent). Extend instead:
+- **Engine layer is frozen**: `compiler.py`, `runtime.py`, `engine.py`, `owl_ontology.py`, `owl_compiler.py`, `models.py` are the product core. Do not modify them to accommodate open-sourcing. The freeze means: **don't change semantics or the architectural invariants; defect fixes and DSL-driven extension are allowed** (decided per Q1 of docs/研发方案 — see `docs/研发方案/子方案/M1-数据完整性与审计.md` 开发实录 for precedent). Data-model column additions and the maintenance of derived fields (`rev`, `version`) that rides an existing hook are allowed in the same sense (M1 D7 → `rev` / `field_sources`; M6 D7 → `version`). Extend instead:
   - new data source → add a `Source` subclass under `sources/`
   - new extraction scene → add `SKILL.md` in `src/moss/skills/<name>/` (bundled) or `<workspace>/data/skills/<name>/` (user-local) — the only two paths `skills.py:load_skills_from_disk()` scans. YAML frontmatter + System Prompt + Extraction Rules; auto-loaded on restart. Registration filter: must carry the governance-extraction type marker and a system prompt > 50 chars.
   - new LLM backend → adapt `llm_client.py`'s `chat()` interface
