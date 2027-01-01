@@ -5,6 +5,16 @@
 
 ## [Unreleased]
 
+### Added（M6 P2 · 契约字段抽取）
+
+- **抽取提示词索取契约字段**：`decisions[]` / `assignments[]` 新增 `goal` / `acceptance_criteria` /
+  `evidence_requirements` / `constraints` 四个可空键（`prompts.py` 与 `agent_extractor.py` 两条路径）。
+  规则沿用「只在明示时抽取、不推断」：文本明示「目标是… / 验收时须… / 预算不超过…」才抽，否则
+  `goal=null`、列表 `[]`；**禁止从标题推导目标、禁止编造验收标准**。收件箱确认卡可人工改这四个字段。
+  此前这些字段只能手工 `moss amend` / `review approve --set` 录入——回环跑在空基准上，MoDou 对
+  每条决策都报 BASELINE_DEFICIENT，信号退化为噪音。
+- `moss eval` 不受影响：度量按固定 `DECISION_FIELDS` 计分，预测里的契约键在合并时即被丢弃。
+
 ### Added（M7 学习回环 · 三 Runtime 回环闭合）
 
 - **`moss feedback-import <dir>`**：消费 MoDou 的 `modou/feedback@1.1` 验收反馈——三 Runtime
