@@ -14,7 +14,8 @@ header h1{font-size:14px;font-weight:700}
 header h1 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--green);margin-right:6px;animation:pulse 2s infinite}
 @keyframes pulse{0%,100%{opacity:1}50%{opacity:.3}}
 header .stat{font-size:10px;color:var(--dim);padding:2px 8px;background:rgba(255,255,255,.03);border-radius:3px;border:1px solid var(--border)}
-header .stat b{color:var(--text);font-size:12px}
+ header .stat b{color:var(--text);font-size:12px}
+ header .stat.clickable{cursor:pointer}header .stat.active{color:var(--accent);background:var(--card);border-color:var(--accent)}
 header .clock{font-size:11px;color:var(--dim);margin-left:auto}
 
 .inbox-link{font-size:11px;color:var(--accent);text-decoration:none;padding:2px 8px;border:1px solid var(--border);border-radius:3px;margin-left:auto}
@@ -138,7 +139,7 @@ main{flex:1;display:flex;flex-direction:column;gap:4px;padding:4px}
   <span class="stat">高危<b id="sHigh" style="color:var(--red)">-</b></span>
   <span class="stat">超期<b id="sOverdue" style="color:var(--yellow)">-</b></span>
   <span class="stat">完成<b id="sDone" style="color:var(--green)">-</b></span>
-  <span class="stat" title="声明 DONE 却未经 MoDou 独立评估的决策——owner 说完成不等于已验收">未经评估<b id="sUnassessed" style="color:var(--dim)">-</b></span>
+  <span class="stat clickable" id="statUnassessed" onclick="toggleUnassessed()" title="声明 DONE 却未经 MoDou 独立评估的决策——点击只看这些">未经评估<b id="sUnassessed" style="color:var(--dim)">-</b></span>
   <a class="inbox-link" href="/inbox" title="抽取确认收件箱">📥 收件箱</a>
   <span class="who" id="who"></span>
   <button class="btn-auth" id="btnAuth" onclick="showLogin()">登录</button>
@@ -228,7 +229,7 @@ function ff(f){return L.field[f]||f}
 
 let state={decisions:[],compile:[],hermit:{},alerts:[],stats:{}};
 const PO={P0:0,P1:1,P2:2,P3:3,P4:4};
-let boardFilter='active', logFilter='all', allLogEntries=[];
+ let boardFilter='active', unassessedOnly=false, prevBoardFilter='active', logFilter='all', allLogEntries=[];
 let _refreshGate=false, _debounceTimer=null;
 
 setInterval(()=>document.getElementById('clock').textContent=new Date().toLocaleTimeString('zh-CN'),1000);
@@ -278,10 +279,13 @@ function buildIndexes(){
 }
 
 // ── Decision Board ──
-function setBoardFilter(f){boardFilter=f;document.querySelectorAll('.board-tab').forEach(t=>t.classList.toggle('active',t.textContent.trim()===(f==='active'?'活跃':'全部')));renderBoard()}
+function setBoardFilter(f){boardFilter=f;unassessedOnly=false;syncFilterUi();renderBoard()}
+function toggleUnassessed(){if(unassessedOnly){unassessedOnly=false;boardFilter=prevBoardFilter}else{unassessedOnly=true;prevBoardFilter=boardFilter;boardFilter='all'}syncFilterUi();renderBoard()}
+function syncFilterUi(){document.querySelectorAll('.board-tab').forEach(t=>t.classList.toggle('active',!unassessedOnly&&t.textContent.trim()===(boardFilter==='active'?'活跃':'全部')));document.getElementById('statUnassessed').classList.toggle('active',unassessedOnly)}
 function renderBoard(){
   let decs=[...state.decisions];
   if(boardFilter==='active')decs=decs.filter(d=>d.status!=='DONE');
+  if(unassessedOnly){const latest=(state.acceptance&&state.acceptance.latest)||{};decs=decs.filter(d=>d.status==='DONE'&&!latest[d.id])}
   decs.sort((a,b)=>{const pa=PO[a.priority||'P4'],pb=PO[b.priority||'P4'];if(pa!==pb)return pa-pb;if(a.risk_level==='HIGH'&&b.risk_level!=='HIGH')return -1;if(b.risk_level==='HIGH')return 1;if(a.status==='DONE')return 1;if(b.status==='DONE')return -1;return 0});
   document.getElementById('decisionBoard').innerHTML=decs.map(d=>{
     const p=d.priority||'P4';const a=alertMap[d.id]||[];const nA=a.length;
@@ -298,7 +302,7 @@ function renderBoard(){
       <span style="font-size:10px;color:var(--dim);width:48px;text-align:right;flex-shrink:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${d.owner||'未分配'}">${d.owner||'—'}</span>
       <span style="font-size:9px;color:var(--dim);width:52px;text-align:right;flex-shrink:0" title="${d.last_update_at||'从未更新'}">${flu(d.last_update_at)}</span>
     </div>`}).join('');
-  document.getElementById('boardCount').textContent=`${decs.filter(d=>d.status!=='DONE').length}活跃`;
+  document.getElementById('boardCount').textContent=unassessedOnly?`${decs.length} 未经评估`:`${decs.filter(d=>d.status!=='DONE').length}活跃`;
   document.getElementById('panel-board').classList.toggle('highlight',state.compile.some(c=>c.severity==='ERROR'));
 }
 function buildRowClass(d){const c=compileMap[d.id];const a=alertMap[d.id]||[];const cls=[];if(c&&c.severity==='ERROR')cls.push('error');else if(c&&c.severity==='WARNING')cls.push('warning');else if(governedSet.has(d.id))cls.push('ok');if(a.some(x=>x.severity==='HIGH'))cls.push('error');return cls.join(' ')}
