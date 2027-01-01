@@ -16,19 +16,25 @@ import re
 from moss.models import (
     Decision,
     ParsedResult,
+    as_str_list,
     decision_domain,
     decision_role_unregistered,
 )
 from moss.models import now as _now
 
+_LIST_FIELDS = ("acceptance_criteria", "evidence_requirements", "constraints")
+_CONTRACT_FIELDS = ("goal", *_LIST_FIELDS)
+
 # 可人工覆盖的字段（其余字段丢弃并提示）
 OVERRIDABLE_FIELDS = (
     "owner", "deadline", "owner_role", "domain", "department", "dependency", "title",
+    *_CONTRACT_FIELDS,
 )
 
 # 字段级来源标注覆盖的字段（进入 Decision 的）
 _TRACKED_FIELDS = (
     "owner", "deadline", "owner_role", "domain", "department", "dependency", "title",
+    *_CONTRACT_FIELDS,
 )
 
 
@@ -165,12 +171,27 @@ def reject_pending(storage, pe_id: str, reason: str, actor: str,
 # ── 采纳（入图 + 来源标注）──────────────────────────────────
 
 
+def _coerce(field: str, raw: str | list[str]) -> str | list[str]:
+    """list 字段：JSON 数组串 → 数组；其它单值 → 单元素数组（与 MoDou adapter 的容忍对称）。"""
+    if field not in _LIST_FIELDS:
+        return raw
+    candidate: str | list[str] = raw
+    if isinstance(raw, str) and raw.lstrip().startswith("["):
+        try:
+            candidate = json.loads(raw)
+        except json.JSONDecodeError:
+            candidate = raw
+    return as_str_list(candidate)
+
+
 def _apply_overrides(parsed: ParsedResult, overrides: dict) -> list[str]:
     """把人工覆盖应用到 ParsedResult 项上。
 
     owner / deadline / owner_role / domain / department / dependency →
     assignments 各项（引擎经 assignments 把这些字段落到决策上）；
-    title → decisions 各项标题与 assignments 的 decision_title。
+    title → decisions 各项标题与 assignments 的 decision_title；
+    契约字段（goal / 三组列表）→ decisions 与 assignments 两处：它们是决策自身属性，
+    无 owner 的文档没有 assignment，只写 assignments 会到不了决策。
     P0 语义：覆盖作用于该文档全部抽取项（单决策文档是主场景；多决策
     文档请逐条确认）。
     """
@@ -179,12 +200,15 @@ def _apply_overrides(parsed: ParsedResult, overrides: dict) -> list[str]:
     for a in parsed.assignments:
         for k in applied:
             if k != "title":
-                a[k] = overrides[k]
+                a[k] = _coerce(k, overrides[k])
         if "title" in overrides:
             a["decision_title"] = overrides["title"]
     for d in parsed.decisions:
         if "title" in overrides:
             d["title"] = overrides["title"]
+        for k in applied:
+            if k in _CONTRACT_FIELDS:
+                d[k] = _coerce(k, overrides[k])
     if unknown:
         raise ValueError(f"不可覆盖的字段：{unknown}（可覆盖：{list(OVERRIDABLE_FIELDS)}）")
     return applied
@@ -229,7 +253,7 @@ def approve_pending(engine, storage, pe_id: str, overrides: dict | None = None, 
         for d in outcome["created"] + outcome["updated"]:
             fs = dict(d.field_sources or {})
             for f in _TRACKED_FIELDS:
-                if getattr(d, f, None) is None:
+                if not getattr(d, f, None):
                     continue
                 entry = {
                     "by": "human" if f in applied else "llm",
