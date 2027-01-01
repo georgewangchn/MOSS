@@ -155,7 +155,7 @@ async function showDetail(id){
   const OVR=['owner','deadline','owner_role','domain','department','dependency','goal','acceptance_criteria','evidence_requirements','constraints'];
   h+=`<div class="section-st">抽取结果（可覆盖字段直接改）</div>`;
   (p.decisions||[]).forEach((d,i)=>{
-    h+=`<div class="item decision"><div class="it-title">决策 · ${esc(d.title||'?')}</div>
+    h+=`<div class="item decision"><div class="it-title">决策 · ${esc(d.title||'?')}</div>${d.possible_duplicates&&d.possible_duplicates.length?`<span class="flag dupe">疑似重复 ${d.possible_duplicates.join(',')}</span>`:''}
       <div class="field-grid">${OVR.map(f=>`<div class="f-field"><label>${f}</label><input data-ov="${f}" value="${esc2(d[f]??'')}"></div>`).join('')}</div></div>`;
   });
   (p.assignments||[]).forEach(a=>{

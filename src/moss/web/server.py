@@ -495,11 +495,17 @@ def review_detail(pe_id: str, request: Request):
         role = item.get("owner_role")
         item["role_registered"] = (not decision_role_unregistered(
             Decision(id="probe", title="probe", owner_role=role))) if role else None
-        title = str(item.get("decision_title") or "")
-        dupes = [d.id for d in engine.graph.decisions.values()
-                 if title and 0.4 <= engine._title_match_score(title, d.title) < 0.7]
-        item["possible_duplicates"] = dupes
+        item["possible_duplicates"] = _near_duplicates(engine, item.get("decision_title"))
+    for item in (parsed.get("decisions") or []):
+        item["possible_duplicates"] = _near_duplicates(engine, item.get("title"))
     return row
+
+
+def _near_duplicates(engine, title) -> list[str]:
+    """改写带 [0.4, 0.7)：同一决策换个说法——低于引擎去重阈值，入图会成重复；只标记给人看。"""
+    title = str(title or "")
+    return [d.id for d in engine.graph.decisions.values()
+            if title and 0.4 <= engine._title_match_score(title, d.title) < 0.7]
 
 
 @app.post("/api/review/{pe_id}/approve")

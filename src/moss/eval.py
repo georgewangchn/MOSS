@@ -157,14 +157,39 @@ def evaluate_document(expected: dict, predicted: dict) -> dict:
         r[section] = _prf(tp, fn_n + (0 if section == "issues" else 0), fp_n)
         r[section]["_counts"] = {"expected": len(exp), "predicted": len(pred), "matched": tp}
 
-    # 错误样本（归因用）：漏抽的期望标题 + 多抽的预测标题
+    # 错误样本（归因用）：漏抽的期望标题 + 多抽的预测标题 + 改写带对
+    missed = [str(e.get("title", "?")) for i, e in enumerate(exp_dec) if i not in {ei for ei, _ in matched}]
+    extras = [str(p.get("title", "?")) for i, p in enumerate(pred_dec) if i not in {pi for _, pi in matched}]
     r["_errors"] = {
-        "missed_decisions": [str(e.get("title", "?")) for i, e in enumerate(exp_dec)
-                             if i not in {ei for ei, _ in matched}],
-        "extra_decisions": [str(p.get("title", "?")) for i, p in enumerate(pred_dec)
-                            if i not in {pi for _, pi in matched}],
+        "missed_decisions": missed,
+        "extra_decisions": extras,
+        "rewrite_band": rewrite_band_pairs(missed, extras),
     }
     return r
+
+
+def rewrite_band_pairs(missed: list[str], extras: list[str]) -> list[dict]:
+    """漏抽↔多抽里「同一决策换了说法」的对：_title_match_score ∈ [0.40, 0.70)。
+
+    低于 0.7 的对齐阈值所以记成漏抽 + 多抽；同一个分数也是引擎的去重阈值——周报换个说法
+    重提同一决策，_ingest_in 会新建一条重复决策。真实基线（deepseek-flash 30 份）：15 对里
+    12 对在改写带、0 对 ≥0.70。单独列出，让「真漏抽」与「换了说法」可区分。
+    """
+    from moss.engine import GovernanceEngine
+    pairs = []
+    used: set[int] = set()
+    for g in missed:
+        best, best_j = 0.0, -1
+        for j, p in enumerate(extras):
+            if j in used:
+                continue
+            sc = GovernanceEngine._title_match_score(g, p)
+            if sc > best:
+                best, best_j = sc, j
+        if best_j >= 0 and 0.4 <= best < TITLE_MATCH_THRESHOLD:
+            used.add(best_j)
+            pairs.append({"expected": g, "predicted": extras[best_j], "score": round(best, 2)})
+    return pairs
 
 
 def _prf(tp: int, fn: int, fp: int) -> dict:
@@ -288,6 +313,9 @@ def _write_report(per_doc, overall, model, corpus_dir) -> Path:
                 parts.append("- 漏抽：" + "；".join(errs["missed_decisions"][:5]))
             if errs["extra_decisions"]:
                 parts.append("- 多抽：" + "；".join(errs["extra_decisions"][:5]))
+            if errs.get("rewrite_band"):
+                parts.append("- 改写带（同一决策换了说法，低于 0.7 对齐阈值；引擎会记成重复决策）：" + "；".join(
+                    f"「{p['expected']}」↔「{p['predicted']}」({p['score']:.2f})" for p in errs["rewrite_band"][:5]))
             lines += parts + [""]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print(f"\n报告已写入 {path}")

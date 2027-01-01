@@ -24,6 +24,10 @@ from moss.models import now as _now
 
 _LIST_FIELDS = ("acceptance_criteria", "evidence_requirements", "constraints")
 _CONTRACT_FIELDS = ("goal", *_LIST_FIELDS)
+# 批量采纳的近似重复门槛。真实基线（30 份语料）：15 对漏抽↔多抽里 12 对是同一决策换了说法，
+# 分数落在 [0.40, 0.70)；真正不同的决策两两 0 对 ≥0.50。引擎去重阈值 0.7 在冻结层不动——
+# 批量自动采纳是无人把关的路径，改写带的近似重复必须从这里排除，交给逐条人工确认。
+NEAR_DUPLICATE_SCORE = 0.5
 
 # 可人工覆盖的字段（其余字段丢弃并提示）
 OVERRIDABLE_FIELDS = (
@@ -321,7 +325,7 @@ def batch_candidates(engine, storage, min_confidence: float = 0.8) -> list[dict]
         for item in parsed.decisions:
             title = item.get("title") or ""
             if any(
-                engine._title_match_score(title, d.title) >= 0.7
+                engine._title_match_score(title, d.title) >= NEAR_DUPLICATE_SCORE
                 for d in engine.graph.decisions.values()
             ):
                 ok = False
