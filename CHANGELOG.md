@@ -5,6 +5,17 @@
 
 ## [Unreleased]
 
+### Fixed（M8 续 · 抽取崩溃可分辨）
+
+- **崩溃与「文档没决策」可分辨**：抽取器两条终端路径（`Extractor.extract` / `AgentExtractor.ingest`）
+  此前崩溃后返回空结果，`moss ingest` 对空结果走「无治理对象」分支、退出 0——用户看到的一样。
+  `ParsedResult` 加 `extract_error`，崩溃时带原因；`moss ingest`（文本）见到它红字提示并**退出 1**，
+  邮件 daemon 路径只记录不退出（一封坏邮件不该停掉守护进程）。
+- **边界归一做成全函数**：`List[dict]` 字段被给成标量时包成单元素列表，非 dict 项包成描述——
+  校验失败成为真正例外，一个坏元素不再丢整份文档。
+- `moss eval` 记录抽取崩溃：抽取器带 `extract_error` 返回时逐文档记 `_error`——M8 那个缺陷
+  本该在 eval 里以显式错误浮出来，而不是记成零命中。
+
 ### Fixed（M7 · 真实板 dry-run 暴露）
 
 - **决策的验收结论跟着导入顺序走**：一个决策绑着 design + N 条 item 时，MoDou 的信封全落在同一
