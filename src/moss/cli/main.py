@@ -16,7 +16,7 @@ from moss.compiler import GovernanceCompiler
 from moss.decision_export import build_export, decision_ref, write_export
 from moss.engine import GovernanceEngine
 from moss.extractor import Extractor
-from moss.feedback_import import import_feedback
+from moss.feedback_import import acceptance_summary, import_feedback, latest_verdict
 from moss.models import GovernanceGraph, aware
 from moss.models import now as _now
 from moss.runtime import GovernanceRuntime
@@ -960,6 +960,18 @@ def feedback_import_cmd(directory: str):
         sys.exit(1)
 
 
+@main.command(name="feedback-status")
+def feedback_status_cmd():
+    """决策层验收分布：被 MoDou 验过多少、结论如何、多少 DONE 未经独立评估。"""
+    s = acceptance_summary(get_engine())
+    console.print(
+        f"[bold]已评估 {s.assessed}[/bold] · 未评估 {s.unassessed} · "
+        f"[yellow]DONE 但未经评估 {s.done_without_assessment}[/yellow]"
+    )
+    for verdict in sorted(s.by_verdict):
+        console.print(f"  {verdict}: {s.by_verdict[verdict]}")
+
+
 
 
 # ============================================================
@@ -1751,6 +1763,9 @@ def _show_decision(engine, decision_id: str):
     deadline_str = decision.deadline.strftime("%Y-%m-%d") if decision.deadline else "[yellow]NOT SET[/yellow]"
     table.add_row("Deadline", deadline_str)
     table.add_row("Version", decision_ref(decision))
+    verdict = latest_verdict(engine, decision.id)
+    if verdict:
+        table.add_row("MoDou 验收", verdict)
     if decision.goal:
         table.add_row("Goal", decision.goal)
     for label, values in (

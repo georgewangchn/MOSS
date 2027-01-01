@@ -21,6 +21,7 @@ from moss.engine import GovernanceEngine
 FEEDBACK_SCHEMA_PREFIX: Final = "modou/feedback@"
 SOURCE: Final = "modou"
 _FEEDBACK_ID_RE: Final = re.compile(r"\bfb=(\S+)")
+_VERDICT_RE: Final = re.compile(r"\bdeliverable=(\S+)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,6 +31,14 @@ class ImportReport:
     unbound: int
     unmatched: tuple[str, ...]
     invalid: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class AcceptanceSummary:
+    assessed: int
+    by_verdict: dict[str, int]
+    unassessed: int
+    done_without_assessment: int
 
 
 def render_content(envelope: dict) -> str:
@@ -96,3 +105,30 @@ def import_feedback(engine: GovernanceEngine, directory: Path | str) -> ImportRe
         engine.add_update(decision_id, render_content(parsed), source=SOURCE)
         imported += 1
     return ImportReport(imported, duplicates, unbound, tuple(unmatched), tuple(invalid))
+
+
+def latest_verdict(engine: GovernanceEngine, decision_id: str) -> str | None:
+    for u in engine.get_updates(decision_id):  # created_at 降序，首条 source=modou 即最新
+        if u.source == SOURCE and (m := _VERDICT_RE.search(u.content)):
+            return m.group(1)
+    return None
+
+
+def acceptance_summary(engine: GovernanceEngine) -> AcceptanceSummary:
+    """决策层的「可衡量」：多少决策被独立验过、结论分布、多少 DONE 未经独立评估。"""
+    by_verdict: dict[str, int] = {}
+    unassessed = done_without_assessment = 0
+    for d in engine.list_decisions():
+        verdict = latest_verdict(engine, d.id)
+        if verdict is None:
+            unassessed += 1
+            if d.status == "DONE":
+                done_without_assessment += 1
+        else:
+            by_verdict[verdict] = by_verdict.get(verdict, 0) + 1
+    return AcceptanceSummary(
+        assessed=sum(by_verdict.values()),
+        by_verdict=by_verdict,
+        unassessed=unassessed,
+        done_without_assessment=done_without_assessment,
+    )

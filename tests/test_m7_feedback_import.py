@@ -153,3 +153,58 @@ def test_t06_cli_exits_one_on_unmatched(tmp_path, monkeypatch):
 
     assert result.exit_code == 1
     assert "999999" in result.output
+
+
+def test_t07_summary_counts_assessed_unassessed_and_done_without(tmp_path):
+    from moss.feedback_import import acceptance_summary
+
+    eng, running = _running_engine(tmp_path)
+    done = eng.create_decision(title="D")
+    eng.transition_status(done.id, "RUNNING")
+    eng.transition_status(done.id, "DONE")
+    eng.create_decision(title="U")  # 第三条：OPEN，无反馈
+
+    # 无反馈时：三条未评估，其中一条 DONE 却未经独立评估
+    s0 = acceptance_summary(eng)
+    assert (s0.assessed, s0.by_verdict, s0.unassessed, s0.done_without_assessment) == (0, {}, 3, 1)
+
+    _write(tmp_path / "fb", "FB-20261127-000001.json", _envelope(running))
+    import_feedback(eng, tmp_path / "fb")
+
+    s1 = acceptance_summary(eng)
+    assert (s1.assessed, s1.by_verdict, s1.unassessed, s1.done_without_assessment) == (
+        1, {"DEVIATION": 1}, 2, 1,
+    )
+
+
+def test_t08_latest_verdict_wins(tmp_path):
+    from moss.feedback_import import latest_verdict
+
+    eng, did = _running_engine(tmp_path)
+    _write(tmp_path / "fb", "FB-20261127-000001.json", _envelope(did, feedback_id="FB-20261127-000001"))
+    _write(tmp_path / "fb", "FB-20261127-000002.json", _envelope(did, feedback_id="FB-20261127-000002"))
+    (tmp_path / "fb" / "FB-20261127-000002.json").write_text(
+        json.dumps(_envelope(did, feedback_id="FB-20261127-000002") | {"deliverable_accepted": "PASS"}),
+        encoding="utf-8",
+    )
+    import_feedback(eng, tmp_path / "fb")
+
+    assert len(eng.get_updates(did)) == 2
+    assert latest_verdict(eng, did) == "PASS"
+
+
+def test_t09_cli_feedback_status_prints_distribution(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+
+    from moss.cli import main as cli_main
+
+    eng, did = _running_engine(tmp_path)
+    _write(tmp_path / "fb", "FB-20261127-000001.json", _envelope(did))
+    import_feedback(eng, tmp_path / "fb")
+    monkeypatch.setattr(cli_main, "get_engine", lambda: eng)
+
+    result = CliRunner().invoke(cli_main.main, ["feedback-status"])
+
+    assert result.exit_code == 0
+    assert "已评估 1" in result.output
+    assert "DEVIATION: 1" in result.output
