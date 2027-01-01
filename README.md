@@ -230,7 +230,7 @@ LLM 出网受档位约束：`ollama` / `vllm` 档缺省 `MOSS_LLM_EGRESS=deny`�
 |------|------|
 | `moss init` · `demo` | 初始化工作区（含公司原型选择）/ 加载演示数据 |
 | `moss ingest <file>` | 从文件提取（.txt/.md/.docx/.pdf，`-` 从 stdin）→ **默认进待确认队列**；`--direct` 治理管理员直入图 |
-| `moss review list · show · approve · reject · batch` | 确认环：核对原文与字段、改字段后采纳（`--set owner=… deadline=…`）、驳回、高置信批量采纳 |
+| `moss review list · show · approve · reject · batch` | 确认环：核对原文与字段、改字段后采纳（`--set owner=… deadline=…`）、驳回、高置信批量采纳；`approve --merge "标题=ID"` 把换了说法的近似重复**合并为既有决策的更新**而非新建 |
 | `moss connect email` · `daemon` | 配置邮件接入（IMAP）/ 守护进程定时拉取 |
 | `moss skills list · load · remove` | 场景抽取技能（5 个内置，磁盘 SKILL.md 零代码扩展） |
 
