@@ -261,6 +261,7 @@ LLM 出网受档位约束：`ollama` / `vllm` 档缺省 `MOSS_LLM_EGRESS=deny`�
 | `moss backup` · `restore` | 在线一致快照（manifest + sha256）；恢复先校验、拒降级、向前迁移 |
 | `moss doctor` | 一次性体检：数据目录 / 磁盘 / DB / 审计链 / 推理路径 / LLM / 技能 / 收件箱 |
 | `moss export-decisions [--out F]` | 导出 `moss-export@1` 决策契约文件（Assurance Runtime 消费；每条带 `MOSS-DEC-<id>@v<n>`，缺失字段诚实输出空） |
+| `moss feedback-import <dir>` | 导入 MoDou 验收反馈为决策进展（学习回环；不改状态/进度/风险，分歧即信号） |
 | `moss onto …` | 本体版本库：validate / build / diff / tag / rollback / conformance——见 [Ontology Repo](#-ontology-repo把本体当代码治理) |
 | `moss reset` · `migrate` | 清空数据 / 从旧 JSON 迁移到 SQLite |
 

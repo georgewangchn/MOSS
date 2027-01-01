@@ -5,6 +5,15 @@
 
 ## [Unreleased]
 
+### Added（M7 学习回环 · 三 Runtime 回环闭合）
+
+- **`moss feedback-import <dir>`**：消费 MoDou 的 `modou/feedback@1.1` 验收反馈——三 Runtime
+  回环的最后一环（此前 MoDou 的反馈写进无人读的目录，MOSS 对 feedback 零命中）。按文件名
+  时间序扫 `FB-*.json`，按 `decision.id` 匹配，每封落为决策上一条 `source=modou` 的进展更新。
+  **反馈是信息不是裁决**：不改 `status / progress / risk`——决策 owner 声明 `DONE`，MoDou 独立
+  评估，两个来源分开，分歧即信号（`moss show` 可见）。`feedback_id` 幂等；未匹配 id 与坏文件
+  逐条列出、退出 1。注：`OPEN` 决策收到首条反馈会转 `RUNNING`（`add_update` 既有语义）。
+
 ### Added（M6 决策契约与导出 · 研发方案 P1）
 
 - **决策契约字段**：`Decision` 新增 `goal` / `acceptance_criteria[]` / `evidence_requirements[]` /
