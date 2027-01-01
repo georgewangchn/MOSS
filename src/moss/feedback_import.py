@@ -39,6 +39,7 @@ class AcceptanceSummary:
     by_verdict: dict[str, int]
     unassessed: int
     done_without_assessment: int
+    latest: dict[str, str]
 
 
 def render_content(envelope: dict) -> str:
@@ -117,6 +118,7 @@ def latest_verdict(engine: GovernanceEngine, decision_id: str) -> str | None:
 def acceptance_summary(engine: GovernanceEngine) -> AcceptanceSummary:
     """决策层的「可衡量」：多少决策被独立验过、结论分布、多少 DONE 未经独立评估。"""
     by_verdict: dict[str, int] = {}
+    latest: dict[str, str] = {}
     unassessed = done_without_assessment = 0
     for d in engine.list_decisions():
         verdict = latest_verdict(engine, d.id)
@@ -126,9 +128,11 @@ def acceptance_summary(engine: GovernanceEngine) -> AcceptanceSummary:
                 done_without_assessment += 1
         else:
             by_verdict[verdict] = by_verdict.get(verdict, 0) + 1
+            latest[d.id] = verdict
     return AcceptanceSummary(
         assessed=sum(by_verdict.values()),
         by_verdict=by_verdict,
         unassessed=unassessed,
         done_without_assessment=done_without_assessment,
+        latest=latest,
     )

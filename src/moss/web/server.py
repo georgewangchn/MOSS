@@ -9,6 +9,7 @@ import copy
 import json
 import os
 import uuid
+from dataclasses import asdict
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,6 +24,7 @@ from moss import rbac as _rbac
 from moss.agent_extractor import AgentExtractor
 from moss.compiler import GovernanceCompiler
 from moss.engine import GovernanceEngine
+from moss.feedback_import import acceptance_summary, latest_verdict
 from moss.intent_agent import IntentAgent
 from moss.models import DecisionStatus, RiskLevel, parse_dt
 from moss.owl_ontology import reason_graph as _reason_graph_impl
@@ -593,6 +595,7 @@ def get_decision(decision_id: str, request: Request):
     return {
         "decision": d.model_dump(mode="json"),
         "updates": [u.model_dump(mode="json") for u in updates],
+        "acceptance": {"latest_verdict": latest_verdict(engine, decision_id)},
     }
 
 
@@ -685,6 +688,7 @@ def dashboard():
         "hermit": classified,
         "alerts": alerts_list,
         "stats": stats,
+        "acceptance": asdict(acceptance_summary(engine)),
     }
 
 

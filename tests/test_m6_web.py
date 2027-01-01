@@ -6,6 +6,9 @@
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
 from moss.engine import GovernanceEngine
@@ -60,3 +63,67 @@ def test_t12_patch_with_empty_list_clears_and_bumps_version(web):
     assert got.constraints == []
     assert got.acceptance_criteria == ["旧标准"]
     assert got.version == 2
+
+
+def _feedback_dir(tmp_path, decision_id: str, verdict: str = "DEVIATION") -> Path:
+    fb = tmp_path / "fb"
+    fb.mkdir(exist_ok=True)
+    (fb / "FB-0001.json").write_text(json.dumps({
+        "schema_version": "modou/feedback@1.1", "feedback_id": "FB-0001",
+        "correlation_id": "ASM-1", "deliverable_accepted": verdict, "subject": "T-1",
+        "decision": {"id": decision_id, "version": "MOSS-DEC-x@v1", "version_source": "authoritative"},
+        "decision_findings": [],
+    }), encoding="utf-8")
+    return fb
+
+
+def test_t13_dashboard_carries_acceptance_block(web, tmp_path):
+    from moss.feedback_import import import_feedback
+
+    client, eng = web
+    running = eng.create_decision(title="R", goal="G")
+    eng.transition_status(running.id, "RUNNING")
+    done = eng.create_decision(title="D")
+    eng.transition_status(done.id, "RUNNING")
+    eng.transition_status(done.id, "DONE")
+
+    before = client.get("/api/dashboard").json()["acceptance"]
+    assert set(before) == {"assessed", "by_verdict", "unassessed", "done_without_assessment", "latest"}
+    assert (before["assessed"], before["unassessed"], before["done_without_assessment"]) == (0, 2, 1)
+    assert before["by_verdict"] == {} and before["latest"] == {}
+
+    import_feedback(eng, _feedback_dir(tmp_path, running.id))
+
+    after = client.get("/api/dashboard").json()["acceptance"]
+    assert (after["assessed"], after["unassessed"], after["done_without_assessment"]) == (1, 1, 1)
+    assert after["by_verdict"] == {"DEVIATION": 1}
+    assert after["latest"] == {running.id: "DEVIATION"}
+
+
+def test_t13_dashboard_acceptance_respects_rbac_scope(web, tmp_path):
+    from moss import auth
+    from moss.feedback_import import import_feedback
+
+    client, eng = web
+    eng.create_decision(title="我的", owner="张三", department="研发")
+    other = eng.create_decision(title="别人的", owner="李四", department="销售")
+    import_feedback(eng, _feedback_dir(tmp_path, other.id))
+    auth.create_user(eng.storage, "zs", "pw", display_name="张三", role="owner")
+    client.post("/api/login", json={"username": "zs", "password": "pw"})
+
+    acc = client.get("/api/dashboard").json()["acceptance"]
+
+    assert (acc["assessed"], acc["unassessed"]) == (0, 1)
+    assert acc["latest"] == {}
+
+
+def test_t13_decision_detail_carries_latest_verdict(web, tmp_path):
+    from moss.feedback_import import import_feedback
+
+    client, eng = web
+    d = eng.create_decision(title="T")
+    assert client.get(f"/api/decisions/{d.id}").json()["acceptance"] == {"latest_verdict": None}
+
+    import_feedback(eng, _feedback_dir(tmp_path, d.id))
+
+    assert client.get(f"/api/decisions/{d.id}").json()["acceptance"] == {"latest_verdict": "DEVIATION"}
