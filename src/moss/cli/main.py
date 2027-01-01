@@ -403,6 +403,10 @@ def ingest(text: str, file_path: Optional[str], agent: Optional[bool], skill_nam
             console.print("[yellow]Continuing with empty result...[/yellow]")
             result = None
 
+    if result is not None and result.extract_error:
+        console.print(f"[red]抽取失败：{result.extract_error}[/red]")
+        console.print("[yellow]结果为空是崩溃，不是「无决策」——原文未入待确认队列。[/yellow]")
+        sys.exit(1)
     if result and (result.decisions or result.issues):
         if not direct:
             # M2 #25 确认环：默认进待确认队列——人不点头，图不变
@@ -573,6 +577,8 @@ def ingest_email(sender: Optional[str], cc: Optional[str], subject: Optional[str
             console.print(f"[red]Extraction failed: {e}[/red]")
             result = None
 
+    if result is not None and result.extract_error:
+        console.print(f"[red]邮件抽取失败：{result.extract_error}[/red]")  # daemon 轮询：记录不退出
     if result and (result.decisions or result.issues):
         if not direct:
             # M2 #25 确认环：默认进待确认队列

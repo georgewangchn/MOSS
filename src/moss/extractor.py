@@ -33,7 +33,7 @@ class Extractor:
             return ParsedResult(**parsed)
         except Exception as e:
             print(f"[Extractor] LLM extraction failed: {e}", file=sys.stderr)
-            return ParsedResult()
+            return ParsedResult(extract_error=str(e))
 
     def meeting_extract(self, text: str, existing_decisions: list[dict]) -> dict:
         decision_summary = self._format_existing_decisions(existing_decisions)

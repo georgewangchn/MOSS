@@ -351,7 +351,7 @@ class AgentExtractor:
             return ParsedResult(**result) if result else ParsedResult()
         except Exception as e:
             _log(f"Ingest failed: {e}", error=True)
-            return ParsedResult()
+            return ParsedResult(extract_error=str(e))
 
     def _print_trace(self, trace: List[str]):
         if not trace:

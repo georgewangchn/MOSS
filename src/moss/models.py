@@ -176,19 +176,23 @@ class ParsedResult(BaseModel):
     # Agent alignment: LLM tells engine which existing entities each extracted item relates to
     candidate_matches: List[dict] = Field(default_factory=list)
     governance_gaps: List[dict] = Field(default_factory=list)
+    # 抽取崩溃时带原因——崩溃与「文档没决策」必须可分辨（此前两者都是空结果）
+    extract_error: str = ""
 
     @field_validator("issues", "decisions", "assignments", "updates", "risks",
                      "candidate_matches", "governance_gaps", mode="before")
     @classmethod
     def _normalize_list_items(cls, value):
-        """LLM 常把 List[dict] 字段写成字符串列表（governance_gaps: ["未明确目标"]）或 null。
-        不在此归一，整次抽取会校验失败并被调用方静默吞成空结果——真实 deepseek-flash 复现，
-        旧提示词 3/3。字符串项包成 {"description": s}，null → []。"""
+        """LLM 的 List[dict] 字段归一为全函数——校验失败才是真正例外。
+        null → []；字符串项 / 标量整体 → {"description": …}（真实 deepseek-flash 把
+        governance_gaps 写成字符串列表，旧提示词 3/3 复现；不归一则整次抽取校验失败、
+        被调用方吞成空结果）。其它非 dict 项同样包成描述，不让一个坏元素丢整份文档。"""
         if value is None:
             return []
-        if isinstance(value, list):
-            return [{"description": item} if isinstance(item, str) else item for item in value]
-        return value
+        if not isinstance(value, list):
+            value = [value]
+        return [{"description": item if isinstance(item, str) else str(item)}
+                if not isinstance(item, dict) else item for item in value]
 
 
 class CompileIssue(BaseModel):

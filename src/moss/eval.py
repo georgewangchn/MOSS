@@ -200,6 +200,9 @@ def run_eval(corpus_dir: str | Path, scene: str | None = None, limit: int | None
         expected = json.loads(doc["expected"].read_text(encoding="utf-8"))
         try:
             predicted = AgentExtractor().ingest(text).model_dump()
+            if predicted.get("extract_error"):
+                # 抽取器不抛异常而是带 extract_error 返回空结果——须记为错误，否则记成零命中
+                predicted["_error"] = predicted["extract_error"]
         except Exception as e:  # LLM 不可达 / 解析失败：计零分并记录
             predicted = {"decisions": [], "issues": [], "updates": [], "_error": str(e)}
         metrics = evaluate_document(expected, predicted)
