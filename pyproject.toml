@@ -99,7 +99,7 @@ check_untyped_defs = true
 warn_unused_ignores = false
 warn_redundant_casts = true
 no_implicit_optional = true
-# 范围：ontorepo/ + M1–M6 新模块起步（files 显式列出）；引擎层冻结文件暂不入检
+# 范围：ontorepo/ + M1–M7 新模块起步（files 显式列出）；引擎层冻结文件暂不入检
 files = [
     "src/moss/ontorepo",
     "src/moss/rbac.py",
@@ -111,6 +111,7 @@ files = [
     "src/moss/reason_cache.py",
     "src/moss/logging_setup.py",
     "src/moss/decision_export.py",
+    "src/moss/feedback_import.py",
 ]
 
 [tool.coverage.run]
