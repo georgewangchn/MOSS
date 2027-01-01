@@ -118,7 +118,7 @@ main{flex:1;display:flex;flex-direction:column;gap:4px;padding:4px}
 .detail-update{padding:6px 0;border-bottom:1px solid rgba(255,255,255,.03);font-size:10px}
 .detail-update .ts{color:var(--dim);font-size:9px}
 .detail-update .src-badge{display:inline-block;font-size:8px;padding:1px 5px;border-radius:2px;margin-left:4px;vertical-align:middle}
-.src-web{background:rgba(77,166,255,.15);color:var(--accent)}.src-cli{background:rgba(155,89,182,.15);color:var(--purple)}.src-ingest{background:rgba(46,204,113,.15);color:var(--green)}
+.src-web{background:rgba(77,166,255,.15);color:var(--accent)}.src-cli{background:rgba(155,89,182,.15);color:var(--purple)}.src-ingest{background:rgba(46,204,113,.15);color:var(--green)}.src-modou{background:rgba(241,196,15,.15);color:var(--yellow)}
 .detail-update .delta{font-size:9px;margin-top:2px;color:var(--dim)}
 .delta-up{color:var(--green)}.delta-down{color:var(--red)}
 .hermit-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:6px}
@@ -138,6 +138,7 @@ main{flex:1;display:flex;flex-direction:column;gap:4px;padding:4px}
   <span class="stat">高危<b id="sHigh" style="color:var(--red)">-</b></span>
   <span class="stat">超期<b id="sOverdue" style="color:var(--yellow)">-</b></span>
   <span class="stat">完成<b id="sDone" style="color:var(--green)">-</b></span>
+  <span class="stat" title="声明 DONE 却未经 MoDou 独立评估的决策——owner 说完成不等于已验收">未经评估<b id="sUnassessed" style="color:var(--dim)">-</b></span>
   <a class="inbox-link" href="/inbox" title="抽取确认收件箱">📥 收件箱</a>
   <span class="who" id="who"></span>
   <button class="btn-auth" id="btnAuth" onclick="showLogin()">登录</button>
@@ -259,7 +260,7 @@ async function loadMe(){
 async function refreshAll(){
   if(_refreshGate)return;
   _refreshGate=true;
-  try{const d=await (await fetch('/api/dashboard')).json();state={decisions:d.decisions||[],compile:d.compile||[],hermit:d.hermit||{},alerts:d.alerts||[],stats:d.stats||{}};renderAll()}catch(e){}finally{_refreshGate=false}
+  try{const d=await (await fetch('/api/dashboard')).json();state={decisions:d.decisions||[],compile:d.compile||[],hermit:d.hermit||{},alerts:d.alerts||[],stats:d.stats||{},acceptance:d.acceptance||null};renderAll()}catch(e){}finally{_refreshGate=false}
 }
 
 function scheduleRefresh(){
@@ -393,7 +394,7 @@ async function doIngest(){
 }
 async function doCheckpoint(){addLog('info','🫀 治理心跳','sync');try{const r=await fetch('/api/checkpoint',{method:'POST'});const d=await r.json();if(d.alerts?.length)addLog('error',`🔔 ${d.alerts.length}个告警`,'alert');refreshAll()}catch(e){}}
 
-function renderStatus(){const s=state.stats;if(!s)return;document.getElementById('sTotal').textContent=s.total_decisions||0;document.getElementById('sHigh').textContent=s.high_risk_count||0;document.getElementById('sOverdue').textContent=s.overdue_count||0;document.getElementById('sDone').textContent=(s.total_decisions||0)-(s.active_decisions||0)}
+function renderStatus(){const s=state.stats;if(!s)return;document.getElementById('sTotal').textContent=s.total_decisions||0;document.getElementById('sHigh').textContent=s.high_risk_count||0;document.getElementById('sOverdue').textContent=s.overdue_count||0;document.getElementById('sDone').textContent=(s.total_decisions||0)-(s.active_decisions||0);const a=state.acceptance;const un=document.getElementById('sUnassessed');if(a&&un){const n=a.done_without_assessment||0;un.textContent=n;un.style.color=n?'var(--red)':'var(--dim)'}}
 function highlightDecision(did,on){document.querySelectorAll(`[data-did="${did}"]`).forEach(el=>{el.style.background=on?'rgba(77,166,255,.08)':''})}
 
 async function showDetail(did){
@@ -418,6 +419,7 @@ async function showDetail(did){
   h+=`<div class="detail-field"><span class="label">负责人</span>${d.owner||'<span style=\"color:var(--red)\">未分配</span>'}</div>`;
   h+=`<div class="detail-field"><span class="label">截止</span>${fd(d.deadline)}</div>`;
   h+=`<div class="detail-field"><span class="label">版本</span>MOSS-DEC-${d.id}@v${d.version}</div>`;
+  const mv=(state.acceptance&&state.acceptance.latest||{})[did];if(mv)h+=`<div class="detail-field"><span class="label">MoDou 验收</span><span style="color:${mv==='PASS'?'var(--green)':'var(--yellow)'}">${esc(mv)}</span></div>`;
   if(d.goal)h+=`<div class="detail-field"><span class="label">目标</span>${esc(d.goal)}</div>`;
   for(const [k,label] of [['acceptance_criteria','验收标准'],['evidence_requirements','证据要求'],['constraints','约束']]){
     if(d[k]&&d[k].length)h+=`<div class="detail-field"><span class="label">${label}</span>${d[k].map(esc).join('；')}</div>`;
@@ -432,12 +434,12 @@ async function showDetail(did){
   if(ups.length){
     h+=`<div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--border)"><span style="font-size:10px;color:var(--dim);font-weight:700">📋 更新记录 (${ups.length})</span>`;
     h+=ups.slice(0,15).map(u=>{
-      const srcLabel={cli:'CLI',web:'Web',ingest:'提取'}[u.source]||u.source||'—';
-      const srcCls={cli:'src-cli',web:'src-web',ingest:'src-ingest'}[u.source]||'';
+       const srcLabel={cli:'CLI',web:'Web',ingest:'提取',modou:'MoDou'}[u.source]||u.source||'—';
+       const srcCls={cli:'src-cli',web:'src-web',ingest:'src-ingest',modou:'src-modou'}[u.source]||'';
       let delta='';
       if(u.progress!=null)delta+=`<span class="${(u.progress||0)>=50?'delta-up':'delta-down'}">进度→${u.progress}%</span> `;
       if(u.risk)delta+=`<span style="color:var(--yellow)">风险→${L.risk[u.risk]||u.risk}</span>`;
-      return `<div class="detail-update"><span class="ts">${new Date(u.created_at).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})}</span><span class="src-badge ${srcCls}">${srcLabel}</span><br>${u.content||'(无内容)'}${delta?`<div class="delta">${delta}</div>`:''}</div>`}).join('');
+      return `<div class="detail-update"><span class="ts">${new Date(u.created_at).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})}</span><span class="src-badge ${srcCls}">${srcLabel}</span><br>${esc(u.content||'(无内容)')}${delta?`<div class="delta">${delta}</div>`:''}</div>`}).join('');
     h+=`</div>`}
   }catch(e){}
   document.getElementById('detailContent').innerHTML=h;document.getElementById('detailPanel').classList.add('open')
