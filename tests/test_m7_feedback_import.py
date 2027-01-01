@@ -208,3 +208,44 @@ def test_t09_cli_feedback_status_prints_distribution(tmp_path, monkeypatch):
     assert result.exit_code == 0
     assert "已评估 1" in result.output
     assert "DEVIATION: 1" in result.output
+
+
+def _envelope_kind(decision_id: str, feedback_id: str, kind: str, verdict: str) -> dict:
+    env = _envelope(decision_id, feedback_id=feedback_id)
+    env.update(kind=kind, deliverable_accepted=verdict)
+    return env
+
+
+def test_t10_design_level_verdict_speaks_for_the_decision(tmp_path):
+    """真实板 dry-run 暴露：一个决策绑 design + N 条 item，信封全落在同一决策上，
+    「最新一封」取决于导入顺序。design 级评估是聚合，应代表决策。"""
+    from moss.feedback_import import latest_verdict
+
+    eng, did = _running_engine(tmp_path)
+    fb = tmp_path / "fb"
+    _write(fb, "FB-20270101-000001.json", _envelope_kind(did, "FB-20270101-000001", "design", "DEVIATION"))
+    _write(fb, "FB-20270101-000002.json", _envelope_kind(did, "FB-20270101-000002", "item", "INCONCLUSIVE"))
+    _write(fb, "FB-20270101-000003.json", _envelope_kind(did, "FB-20270101-000003", "item", "INCONCLUSIVE"))
+    import_feedback(eng, fb)
+
+    assert len(eng.get_updates(did)) == 3
+    assert latest_verdict(eng, did) == "DEVIATION"
+    assert "kind=design" in eng.get_updates(did)[0].content or any("kind=design" in u.content for u in eng.get_updates(did))
+
+
+def test_t11_latest_design_reassessment_supersedes_and_falls_back(tmp_path):
+    from moss.feedback_import import latest_verdict
+
+    eng, did = _running_engine(tmp_path)
+    fb = tmp_path / "fb"
+    _write(fb, "FB-20270101-000001.json", _envelope_kind(did, "FB-20270101-000001", "design", "DEVIATION"))
+    _write(fb, "FB-20270101-000002.json", _envelope_kind(did, "FB-20270101-000002", "design", "PASS"))
+    _write(fb, "FB-20270101-000003.json", _envelope_kind(did, "FB-20270101-000003", "item", "INCONCLUSIVE"))
+    import_feedback(eng, fb)
+    assert latest_verdict(eng, did) == "PASS"           # 最新 design 级复验胜出
+
+    eng2, did2 = _running_engine(tmp_path / "second")
+    fb2 = tmp_path / "fb2"
+    _write(fb2, "FB-20270101-000009.json", _envelope_kind(did2, "FB-20270101-000009", "item", "DEVIATION"))
+    import_feedback(eng2, fb2)
+    assert latest_verdict(eng2, did2) == "DEVIATION"     # 无 design 级时退回任意最新

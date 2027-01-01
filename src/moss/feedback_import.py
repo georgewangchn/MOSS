@@ -22,6 +22,7 @@ FEEDBACK_SCHEMA_PREFIX: Final = "modou/feedback@"
 SOURCE: Final = "modou"
 _FEEDBACK_ID_RE: Final = re.compile(r"\bfb=(\S+)")
 _VERDICT_RE: Final = re.compile(r"\bdeliverable=(\S+)")
+_KIND_RE: Final = re.compile(r"\bkind=(\S+)")
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +48,8 @@ def render_content(envelope: dict) -> str:
         str(f.get("code")) for f in (envelope.get("decision_findings") or []) if isinstance(f, dict)
     ) or "—"
     return (
-        f"[MoDou 验收] deliverable={envelope.get('deliverable_accepted') or '?'} "
+        f"[MoDou 验收] kind={envelope.get('kind') or '?'} "
+        f"deliverable={envelope.get('deliverable_accepted') or '?'} "
         f"outcome={envelope.get('decision_outcome') or '?'} "
         f"exec_completed={envelope.get('execution_completed') or '?'} "
         f"· findings={findings} · assessment={envelope.get('correlation_id') or '?'} "
@@ -109,10 +111,21 @@ def import_feedback(engine: GovernanceEngine, directory: Path | str) -> ImportRe
 
 
 def latest_verdict(engine: GovernanceEngine, decision_id: str) -> str | None:
-    for u in engine.get_updates(decision_id):  # created_at 降序，首条 source=modou 即最新
-        if u.source == SOURCE and (m := _VERDICT_RE.search(u.content)):
+    """决策的最新验收结论。design 级评估是聚合，代表决策；无 design 级时退回任意最新。
+    一个决策绑 design + N 条 item 时信封全落在同一决策上，若只取「最新一封」，结论取决于
+    导入顺序（真实板 dry-run 暴露）。"""
+    fallback = None
+    for u in engine.get_updates(decision_id):  # created_at 降序
+        if u.source != SOURCE:
+            continue
+        m = _VERDICT_RE.search(u.content)
+        if not m:
+            continue
+        k = _KIND_RE.search(u.content)
+        if k and k.group(1) == "design":
             return m.group(1)
-    return None
+        fallback = fallback or m.group(1)
+    return fallback
 
 
 def acceptance_summary(engine: GovernanceEngine) -> AcceptanceSummary:
