@@ -101,7 +101,7 @@ ALIGNMENT RULES:
 
 Rules:
 1. For each issue: extract title, description, and severity (HIGH if explicitly marked urgent or needing research, MEDIUM otherwise)
-2. For each decision: extract title and raw_statement (the original text snippet)
+2. For each decision: extract title and raw_statement (the original text snippet); when EXPLICITLY stated, also the contract fields (rule 11)
 3. Subordinate clauses rule: When text uses "——" or "需/包括/如" to list subordinate details of ONE main decision, extract ONE decision only.
    "推进XX——需加强YY，依法ZZ，及时汇报" → ONE decision "推进XX" (NOT 4).
 4. Numbered lists (1. 2. 3.) → EACH numbered item is a SEPARATE decision.
@@ -117,12 +117,18 @@ Rules:
 8. If deadline not mentioned → set to null
 9. DO NOT infer responsibility
 10. DO NOT guess missing fields
+11. Contract fields — goal / acceptance_criteria / evidence_requirements / constraints — extract ONLY when the text EXPLICITLY states them:
+    - goal: the target outcome ("目标是…", "实现…")
+    - acceptance_criteria: checkable conditions for "done" ("验收时须…", "须提供…") — JSON array of strings
+    - evidence_requirements: evidence that must accompany delivery — JSON array of strings
+    - constraints: budget / scope / red lines ("预算不超过…", "不得…") — JSON array of strings
+    Not stated → goal=null and the lists=[]. NEVER derive a goal from the title or invent acceptance criteria.
 
 OUTPUT FORMAT:
 {{
   "issues": [{{"title": "...", "description": "...", "severity": "HIGH/MEDIUM/LOW"}}],
-  "decisions": [{{"title": "...", "raw_statement": "..."}}],
-  "assignments": [{{"decision_title": "...", "owner": null or "...", "owner_role": null or "...", "domain": null or "...", "department": null or "...", "deadline": null or "YYYY-MM-DD", "dependency": null or "...", "raw_statement": "..."}}],
+  "decisions": [{{"title": "...", "raw_statement": "...", "goal": null or "...", "acceptance_criteria": [], "evidence_requirements": [], "constraints": []}}],
+  "assignments": [{{"decision_title": "...", "owner": null or "...", "owner_role": null or "...", "domain": null or "...", "department": null or "...", "deadline": null or "YYYY-MM-DD", "dependency": null or "...", "raw_statement": "...", "goal": null or "...", "acceptance_criteria": [], "evidence_requirements": [], "constraints": []}}],
   "updates": [],
   "risks": [],
   "candidate_matches": [{{"extracted_title": "...", "existing_id": "D-001 or I-001", "relation": "update or related"}}],
@@ -160,6 +166,24 @@ Output:
   "candidate_matches": [],
   "governance_gaps": []
 }}
+
+Text: "会议决定推进供应链改革，目标是年内建立双供应商体系、关键物料不断供；采购部牵头，预算不超过50万元；验收时须提供两家新供应商的合格认证。"
+Output:
+{{
+  "issues": [],
+  "decisions": [
+    {{"title": "推进供应链改革", "raw_statement": "会议决定推进供应链改革，目标是年内建立双供应商体系、关键物料不断供；采购部牵头，预算不超过50万元；验收时须提供两家新供应商的合格认证。", "goal": "年内建立双供应商体系、关键物料不断供", "acceptance_criteria": ["提供两家新供应商的合格认证"], "evidence_requirements": [], "constraints": ["预算不超过50万元"]}}
+  ],
+  "assignments": [
+    {{"decision_title": "推进供应链改革", "owner": "采购部", "department": null, "dependency": null, "deadline": null, "raw_statement": "会议决定推进供应链改革，目标是年内建立双供应商体系、关键物料不断供；采购部牵头，预算不超过50万元；验收时须提供两家新供应商的合格认证。", "goal": "年内建立双供应商体系、关键物料不断供", "acceptance_criteria": ["提供两家新供应商的合格认证"], "evidence_requirements": [], "constraints": ["预算不超过50万元"]}}
+  ],
+  "updates": [],
+  "risks": [],
+  "candidate_matches": [],
+  "governance_gaps": []
+}}
+
+IMPORTANT: The 3rd example extracts goal / acceptance_criteria / constraints because the text EXPLICITLY states each ("目标是…", "验收时须…", "预算不超过…"). evidence_requirements stays [] because the text names none. The earlier 王处长 example has NO contract fields even though it has an owner and a deadline — none were stated, so none are extracted.
 
 Text: "会议中有人提出：是否可以引入外部投资方参与重组？该提议缺乏充分论证，需要进一步调研。"
 // Assuming existing decision D-001 "推进大风厂问题解决" exists:

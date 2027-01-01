@@ -89,7 +89,9 @@ RULES:
   - dependency=null UNLESS a collaborating department/unit is explicitly named
   - owner_role=null UNLESS a management POSITION is explicitly named — THEN map it to the STANDARD label from the position vocabulary below (synonyms like 财务总监→首席财务官)
   - domain=null UNLESS a business DOMAIN is explicitly named — THEN map it to the STANDARD domain name from the domain vocabulary below (预算→财务, 人事→人力)
-  - DO NOT hallucinate or infer missing data"""
+  - DO NOT hallucinate or infer missing data
+  - goal / acceptance_criteria / evidence_requirements / constraints: ONLY when EXPLICITLY stated ("目标是…", "验收时须…", "预算不超过…"); lists as JSON arrays of strings; not stated → goal=null, lists=[]
+  - NEVER derive a goal from the title or invent acceptance criteria"""
     schema += _org_vocabulary_block()
     if skill.extraction_rules:
         schema += f"\n\nDOMAIN-SPECIFIC RULES ({skill.name}):\n{skill.extraction_rules}"
@@ -116,7 +118,7 @@ EXTRACTION vs VALIDATION — CRITICAL SEPARATION:
 
 Output JSON with keys: issues, decisions, assignments, updates, risks.
 For each decision, include a "source_quote" field with the exact text that supports the extraction.
-Each assignment object has: decision_title, owner, owner_role, domain, department, dependency, deadline, raw_statement.
+Each assignment object has: decision_title, owner, owner_role, domain, department, dependency, deadline, raw_statement, goal, acceptance_criteria, evidence_requirements, constraints (the last four are contract fields: ONLY when explicitly stated, lists as JSON arrays, else null / []).
 
 EXAMPLE — vague meeting minutes without specific owners:
   会议结论：
@@ -154,6 +156,22 @@ Expected output:
   "risks": []
 }}
 
+EXAMPLE — decision with an EXPLICIT goal / acceptance criterion / constraint:
+  会议决定推进供应链改革，目标是年内建立双供应商体系、关键物料不断供；采购部牵头，预算不超过50万元；验收时须提供两家新供应商的合格认证。
+
+Expected output (contract fields present ONLY because the text states each one; evidence_requirements stays [] since none is named):
+{{
+  "decisions": [
+    {{"title": "推进供应链改革", "raw_statement": "会议决定推进供应链改革，目标是年内建立双供应商体系、关键物料不断供；采购部牵头，预算不超过50万元；验收时须提供两家新供应商的合格认证。", "source_quote": "会议决定推进供应链改革，目标是年内建立双供应商体系、关键物料不断供；采购部牵头，预算不超过50万元；验收时须提供两家新供应商的合格认证。", "goal": "年内建立双供应商体系、关键物料不断供", "acceptance_criteria": ["提供两家新供应商的合格认证"], "evidence_requirements": [], "constraints": ["预算不超过50万元"]}}
+  ],
+  "assignments": [
+    {{"decision_title": "推进供应链改革", "owner": "采购部", "owner_role": null, "domain": null, "deadline": null, "raw_statement": "会议决定推进供应链改革，目标是年内建立双供应商体系、关键物料不断供；采购部牵头，预算不超过50万元；验收时须提供两家新供应商的合格认证。", "goal": "年内建立双供应商体系、关键物料不断供", "acceptance_criteria": ["提供两家新供应商的合格认证"], "evidence_requirements": [], "constraints": ["预算不超过50万元"]}}
+  ],
+  "issues": [],
+  "updates": [],
+  "risks": []
+}}
+
 KEY RULES:
 - EVERY meeting conclusion item (1. 2. 3. ...) → EXTRACT as a SEPARATE decision, ALWAYS
 - SUBORDINATE CLAUSE MERGE: When text uses "——" or "需/包括/如" to list subordinate details of ONE main decision, extract ONE decision only.
@@ -161,8 +179,10 @@ KEY RULES:
 - Items without owners → STILL extract as decision, owner=null. This is NORMAL.
 - Items without deadlines → STILL extract as decision, deadline=null. This is NORMAL.
 - "XX负责" → extract as assignment with owner
-- "X月X日前"/"X月底前" → deadline in ISO format YYYY-MM-DD
-- DO NOT hallucinate owners or deadlines that are not stated
+  - "X月X日前"/"X月底前" → deadline in ISO format YYYY-MM-DD
+  - Contract fields (goal / acceptance_criteria / evidence_requirements / constraints) ONLY when EXPLICITLY stated ("目标是…", "验收时须…", "预算不超过…"); not stated → goal=null, lists=[]
+  - NEVER derive a goal from the title or invent acceptance criteria
+  - DO NOT hallucinate owners or deadlines that are not stated
 
 Section text:
 {text}
