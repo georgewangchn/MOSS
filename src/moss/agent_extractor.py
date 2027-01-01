@@ -128,8 +128,8 @@ EXAMPLE — vague meeting minutes without specific owners:
 Expected output (note: NO owners mentioned → all owner=null, STILL extract all decisions):
 {{
   "decisions": [
-    {{"title": "推进供应商切换", "raw_statement": "尽快推进供应商切换", "source_quote": "1. 尽快推进供应商切换。"}},
-    {{"title": "依法依规处理争议问题", "raw_statement": "依法依规处理争议问题", "source_quote": "2. 依法依规处理争议问题。"}}
+    {{"title": "供应商切换", "raw_statement": "尽快推进供应商切换", "source_quote": "1. 尽快推进供应商切换。"}},
+    {{"title": "争议问题依法处理", "raw_statement": "依法依规处理争议问题", "source_quote": "2. 依法依规处理争议问题。"}}
   ],
   "assignments": [],
   "issues": [],
@@ -145,11 +145,11 @@ EXAMPLE — meetings with explicit owners:
 Expected output:
 {{
   "decisions": [
-    {{"title": "推进供应商切换", "raw_statement": "尽快推进供应商切换", "source_quote": "1. 尽快推进供应商切换。"}},
-    {{"title": "完成Q1审计", "raw_statement": "3月底前完成Q1审计，张部长负责", "source_quote": "2. 3月底前完成Q1审计，张部长负责。"}}
+    {{"title": "供应商切换", "raw_statement": "尽快推进供应商切换", "source_quote": "1. 尽快推进供应商切换。"}},
+    {{"title": "Q1审计", "raw_statement": "3月底前完成Q1审计，张部长负责", "source_quote": "2. 3月底前完成Q1审计，张部长负责。"}}
   ],
   "assignments": [
-    {{"decision_title": "完成Q1审计", "owner": "张部长", "owner_role": null, "domain": null, "deadline": "2026-03-31", "raw_statement": "3月底前完成Q1审计，张部长负责"}}
+    {{"decision_title": "Q1审计", "owner": "张部长", "owner_role": null, "domain": null, "deadline": "2026-03-31", "raw_statement": "3月底前完成Q1审计，张部长负责"}}
   ],
   "issues": [],
   "updates": [],
@@ -162,10 +162,10 @@ EXAMPLE — decision with an EXPLICIT goal / acceptance criterion / constraint:
 Expected output (contract fields present ONLY because the text states each one; evidence_requirements stays [] since none is named):
 {{
   "decisions": [
-    {{"title": "推进供应链改革", "raw_statement": "会议决定推进供应链改革，目标是年内建立双供应商体系、关键物料不断供；采购部牵头，预算不超过50万元；验收时须提供两家新供应商的合格认证。", "source_quote": "会议决定推进供应链改革，目标是年内建立双供应商体系、关键物料不断供；采购部牵头，预算不超过50万元；验收时须提供两家新供应商的合格认证。", "goal": "年内建立双供应商体系、关键物料不断供", "acceptance_criteria": ["提供两家新供应商的合格认证"], "evidence_requirements": [], "constraints": ["预算不超过50万元"]}}
+    {{"title": "供应链改革", "raw_statement": "会议决定推进供应链改革，目标是年内建立双供应商体系、关键物料不断供；采购部牵头，预算不超过50万元；验收时须提供两家新供应商的合格认证。", "source_quote": "会议决定推进供应链改革，目标是年内建立双供应商体系、关键物料不断供；采购部牵头，预算不超过50万元；验收时须提供两家新供应商的合格认证。", "goal": "年内建立双供应商体系、关键物料不断供", "acceptance_criteria": ["提供两家新供应商的合格认证"], "evidence_requirements": [], "constraints": ["预算不超过50万元"]}}
   ],
   "assignments": [
-    {{"decision_title": "推进供应链改革", "owner": "采购部", "owner_role": null, "domain": null, "deadline": null, "raw_statement": "会议决定推进供应链改革，目标是年内建立双供应商体系、关键物料不断供；采购部牵头，预算不超过50万元；验收时须提供两家新供应商的合格认证。", "goal": "年内建立双供应商体系、关键物料不断供", "acceptance_criteria": ["提供两家新供应商的合格认证"], "evidence_requirements": [], "constraints": ["预算不超过50万元"]}}
+    {{"decision_title": "供应链改革", "owner": "采购部", "owner_role": null, "domain": null, "deadline": null, "raw_statement": "会议决定推进供应链改革，目标是年内建立双供应商体系、关键物料不断供；采购部牵头，预算不超过50万元；验收时须提供两家新供应商的合格认证。", "goal": "年内建立双供应商体系、关键物料不断供", "acceptance_criteria": ["提供两家新供应商的合格认证"], "evidence_requirements": [], "constraints": ["预算不超过50万元"]}}
   ],
   "issues": [],
   "updates": [],
@@ -174,8 +174,9 @@ Expected output (contract fields present ONLY because the text states each one; 
 
 KEY RULES:
 - EVERY meeting conclusion item (1. 2. 3. ...) → EXTRACT as a SEPARATE decision, ALWAYS
+  - TITLE STYLE: the decision's SUBJECT as a canonical noun phrase — drop leading action verbs (启动/推进/完成/开展/进行/组织/提交/将) and process fillers (撰写/工作). "推进精益生产试点线扩展" → "精益生产试点线扩展". Same subject → SAME title across reports (re-mentions must dedupe).
 - SUBORDINATE CLAUSE MERGE: When text uses "——" or "需/包括/如" to list subordinate details of ONE main decision, extract ONE decision only.
-  "推进XX——需加强YY，依法ZZ，及时汇报" → ONE decision "推进XX" (NOT 4 separate ones).
+  "推进XX——需加强YY，依法ZZ，及时汇报" → ONE decision "XX" (NOT 4 separate ones).
 - Items without owners → STILL extract as decision, owner=null. This is NORMAL.
 - Items without deadlines → STILL extract as decision, deadline=null. This is NORMAL.
 - "XX负责" → extract as assignment with owner
