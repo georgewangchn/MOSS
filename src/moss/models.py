@@ -2,7 +2,7 @@ import sys
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Literal, Optional, cast
 
-from pydantic import BaseModel, Field, computed_field
+from pydantic import BaseModel, Field, computed_field, field_validator
 
 DecisionStatus = Literal["OPEN", "BLOCKED", "RUNNING", "DONE"]
 RiskLevel = Literal["LOW", "MEDIUM", "HIGH"]
@@ -176,6 +176,19 @@ class ParsedResult(BaseModel):
     # Agent alignment: LLM tells engine which existing entities each extracted item relates to
     candidate_matches: List[dict] = Field(default_factory=list)
     governance_gaps: List[dict] = Field(default_factory=list)
+
+    @field_validator("issues", "decisions", "assignments", "updates", "risks",
+                     "candidate_matches", "governance_gaps", mode="before")
+    @classmethod
+    def _normalize_list_items(cls, value):
+        """LLM 常把 List[dict] 字段写成字符串列表（governance_gaps: ["未明确目标"]）或 null。
+        不在此归一，整次抽取会校验失败并被调用方静默吞成空结果——真实 deepseek-flash 复现，
+        旧提示词 3/3。字符串项包成 {"description": s}，null → []。"""
+        if value is None:
+            return []
+        if isinstance(value, list):
+            return [{"description": item} if isinstance(item, str) else item for item in value]
+        return value
 
 
 class CompileIssue(BaseModel):
