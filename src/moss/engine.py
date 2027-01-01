@@ -6,6 +6,7 @@ import uuid
 from typing import List, Optional, cast
 
 from moss.models import (
+    COMMITMENT_FIELDS,
     Assignment,
     Decision,
     DecisionStatus,
@@ -15,11 +16,12 @@ from moss.models import (
     ParsedResult,
     RiskLevel,
     Update,
+    as_str_list,
     aware,
     parse_dt,
 )
 from moss.models import now as _now
-from moss.storage import RevConflict, Storage
+from moss.storage import RevConflict, Storage, TxScope
 
 
 # Shared stop words for Chinese bigram matching
@@ -36,7 +38,8 @@ _STOP_WORDS = {
 _AUDIT_FIELDS = {
     "decision": ("title", "owner", "owner_role", "domain", "department", "dependency",
                  "depends_on", "deadline", "status", "progress", "risk_level",
-                 "issue_id", "field_sources"),
+                 "issue_id", "field_sources", "goal", "acceptance_criteria",
+                 "evidence_requirements", "constraints", "version"),
     "issue": ("title", "description", "severity"),
     "update": ("content", "progress", "risk", "source"),
 }
@@ -146,7 +149,10 @@ class GovernanceEngine:
         # 再调 create_decision）各自推进它，外层只 diff 内层之后的新增改动——不重复记行
         base = scope.audit_snap
         pre = None if base is not None else _audit_snapshot(scope.graph)
+        if scope.audit_initial is None:
+            scope.audit_initial = pre  # M6：事务初始快照，整个事务只取一次（承诺版本递增基线）
         result = fn(scope)
+        self._bump_commitment_versions(scope)  # M6：在 after 快照前递增，使 field=version 行入审计
         after = _audit_snapshot(scope.graph)
         origin = scope.audit_snap if scope.audit_snap is not None else pre
         rows = _audit_diff(origin, after)
@@ -165,6 +171,25 @@ class GovernanceEngine:
             scope.dirty = True
         scope.audit_snap = after
         return result
+
+    def _bump_commitment_versions(self, scope: TxScope) -> None:
+        """M6 D2：承诺字段相对「事务初始快照」有变化的既有决策 → version += 1。
+
+        基线必须是初始快照而非 _run_audited 的入口快照：嵌套写时内层已递增并推进
+        audit_snap，外层拿入口快照会对同一处变化二次递增。每决策每事务至多一次；
+        初始快照里没有的决策是本事务新建的，出生即 v1（同事务内的填充不算变更）。
+        """
+        initial = scope.audit_initial
+        if initial is None:
+            return
+        for did, d in scope.graph.decisions.items():
+            prev = initial.get(("decision", did))
+            if prev is None:
+                continue
+            if d.version != json.loads(prev["version"]):
+                continue
+            if any(prev.get(f) != _audit_json(getattr(d, f)) for f in COMMITMENT_FIELDS):
+                d.version += 1
 
     @contextmanager
     def audit_context(self, *, actor: str | None = None, source: str | None = None,
@@ -226,6 +251,10 @@ class GovernanceEngine:
         owner_role: str | None = None,
         domain: str | None = None,
         deadline: datetime | None = None,
+        goal: str | None = None,
+        acceptance_criteria: List[str] | None = None,
+        evidence_requirements: List[str] | None = None,
+        constraints: List[str] | None = None,
         tx=None,
     ) -> Decision:
         def _mutate(scope):
@@ -243,6 +272,10 @@ class GovernanceEngine:
                 owner_role=owner_role,
                 domain=domain,
                 deadline=deadline,
+                goal=goal,
+                acceptance_criteria=acceptance_criteria or [],
+                evidence_requirements=evidence_requirements or [],
+                constraints=constraints or [],
             )
             graph.decisions[did] = decision
             return decision
@@ -275,6 +308,7 @@ class GovernanceEngine:
             allowed_fields = {
                 "title", "owner", "department", "dependency", "depends_on", "deadline",
                 "status", "progress", "risk_level", "issue_id", "owner_role", "domain",
+                "goal", "acceptance_criteria", "evidence_requirements", "constraints",
             }
             for key, value in kwargs.items():
                 if key in allowed_fields:
@@ -643,6 +677,10 @@ class GovernanceEngine:
                 title=title,
                 source="ingest",
                 raw_statement=dec_data.get("raw_statement") or "",
+                goal=dec_data.get("goal") or None,
+                acceptance_criteria=as_str_list(dec_data.get("acceptance_criteria")),
+                evidence_requirements=as_str_list(dec_data.get("evidence_requirements")),
+                constraints=as_str_list(dec_data.get("constraints")),
                 tx=tx,
             )
             created_decisions.append(d)
@@ -686,6 +724,11 @@ class GovernanceEngine:
                     d.owner_role = a["owner_role"]
                 if a.get("domain"):
                     d.domain = a["domain"]
+                if a.get("goal"):
+                    d.goal = a["goal"]
+                for key in ("acceptance_criteria", "evidence_requirements", "constraints"):
+                    if a.get(key):
+                        setattr(d, key, as_str_list(a[key]))
                 if deadline_str:
                     try:
                         parsed = parse_dt(deadline_str)
@@ -708,6 +751,10 @@ class GovernanceEngine:
                     dependency=a.get("dependency") or None,
                     owner_role=a.get("owner_role") or None,
                     domain=a.get("domain") or None,
+                    goal=a.get("goal") or None,
+                    acceptance_criteria=as_str_list(a.get("acceptance_criteria")),
+                    evidence_requirements=as_str_list(a.get("evidence_requirements")),
+                    constraints=as_str_list(a.get("constraints")),
                     tx=tx,
                 )
                 if deadline_str:

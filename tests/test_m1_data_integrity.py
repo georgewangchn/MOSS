@@ -402,7 +402,8 @@ def _audit(eng, entity_id, entity_type="decision"):
 
 
 def test_audit_create_then_update_records_old_new(tmp_path):
-    """创建记 field='*'；改截止日记 field=deadline 的 old/new；缺省主体 system。"""
+    """创建记 field='*'；改截止日记 field=deadline 的 old/new；缺省主体 system。
+    M6：截止日是承诺字段，同次写入还记一行 field=version（1→2）——版本递增本身可审计。"""
     eng = make_engine(tmp_path)
     d = eng.create_decision(title="审计用决策", owner="张三")
     rows = _audit(eng, d.id)
@@ -412,8 +413,9 @@ def test_audit_create_then_update_records_old_new(tmp_path):
 
     eng.update_decision(d.id, deadline=parse_dt("2026-12-31"))
     rows = _audit(eng, d.id)
-    assert [r["field"] for r in rows] == ["*", "deadline"]
+    assert [r["field"] for r in rows] == ["*", "deadline", "version"]
     assert rows[1]["old_value"] is None and "2026-12-31" in rows[1]["new_value"]
+    assert (rows[2]["old_value"], rows[2]["new_value"]) == ("1", "2")
 
 
 def test_audit_context_actor_source_reason_and_correlation(tmp_path):

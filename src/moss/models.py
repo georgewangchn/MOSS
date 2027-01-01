@@ -107,6 +107,15 @@ COMMITMENT_FIELDS = (
 )
 
 
+def as_str_list(value: str | list[str] | None) -> list[str]:
+    """LLM / 表单边界的列表字段归一：list → 逐项 str；非空单值 → 单元素；空 → []。"""
+    if not value:
+        return []
+    if isinstance(value, list):
+        return [str(x) for x in value]
+    return [str(value)]
+
+
 class Assignment(BaseModel):
     decision_id: str
     owner: str
