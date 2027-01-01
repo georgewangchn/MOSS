@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+### Fixed（M7 · 真实板 dry-run 暴露）
+
+- **决策的验收结论跟着导入顺序走**：一个决策绑着 design + N 条 item 时，MoDou 的信封全落在同一
+  条决策上，`latest_verdict` 取「最新一封」——哪个 subject 最后导入是任意的。design 级评估是聚合，
+  应代表决策：Update 内容带 `kind=`，`latest_verdict` 优先最新 design 级信封，无则退回任意最新。
+  修复前同一决策 `feedback-status` 说 DEVIATION 而 `moss show` 显示 INCONCLUSIVE。
+  锁 T-10（design 级代表决策）/ T-11（最新 design 复验胜出 + 无 design 级时退回）。
+
 ### Fixed（M8 · 真实 LLM 暴露的静默丢决策）
 
 - **抽取静默丢决策**：LLM 常把 `governance_gaps` 写成字符串列表（`["未明确目标"]`），而
