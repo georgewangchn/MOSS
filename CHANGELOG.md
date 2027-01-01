@@ -26,6 +26,11 @@
 - **`moss feedback-status`**：决策层验收分布——已评估数、结论分布（PASS / DEVIATION /
   INCONCLUSIVE / BLOCKED）、未评估数，以及 **DONE 但未经独立评估**的数。只报告不设门：
   按范围声明，非软件决策本就不经 MoDou。`moss show` 加「MoDou 验收」行显示最新结论。
+- **驾驶舱可见**：`/api/dashboard` 带 `acceptance` 块（在 RBAC 裁剪视图上计算，owner 只看自己的）；
+  状态栏加「未经评估 N」，N>0 红色高亮；详情面板加「MoDou 验收」行；更新时间线把 MoDou
+  反馈标为独立来源。此前这个数字只在 CLI——PM 不敲命令就看不见，回环在实践中未被观测。
+- **安全**：详情面板更新时间线的 `u.content` 改为 HTML 转义——M7 新增了从反馈文件到 Update
+  的摄入路径，而该处此前未转义（新 source 接上既有 sink）。
 
 ### Added（M6 决策契约与导出 · 研发方案 P1）
 
