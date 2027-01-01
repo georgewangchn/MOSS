@@ -16,6 +16,7 @@ from moss.compiler import GovernanceCompiler
 from moss.decision_export import build_export, decision_ref, write_export
 from moss.engine import GovernanceEngine
 from moss.extractor import Extractor
+from moss.feedback_import import import_feedback
 from moss.models import GovernanceGraph, aware
 from moss.models import now as _now
 from moss.runtime import GovernanceRuntime
@@ -943,6 +944,20 @@ def export_decisions(out_path: Optional[str], ids: tuple, status: Optional[str])
         console.print(f"[green]✓ 导出 {len(export['decisions'])} 条决策 → {path}[/green]")
     else:
         click.echo(json.dumps(export, indent=2, ensure_ascii=False))
+
+
+@main.command(name="feedback-import")
+@click.argument("directory", type=click.Path(exists=True, file_okay=False))
+def feedback_import_cmd(directory: str):
+    """导入 MoDou 验收反馈（modou/feedback@1.1）为决策 Update；学习回环的 MOSS 侧。"""
+    report = import_feedback(get_engine(), directory)
+    console.print(f"[green]✓ 导入 {report.imported} · 重复 {report.duplicates} · 未绑定 {report.unbound}[/green]")
+    if report.unmatched:
+        console.print(f"[red]MOSS 中不存在的决策：{', '.join(report.unmatched)}[/red]")
+    for item in report.invalid:
+        console.print(f"[red]无法解析：{item}[/red]")
+    if report.unmatched or report.invalid:
+        sys.exit(1)
 
 
 

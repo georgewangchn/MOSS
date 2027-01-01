@@ -122,3 +122,34 @@ def test_t05_open_decision_becomes_running_on_feedback(tmp_path):
     import_feedback(eng, tmp_path / "fb")
 
     assert eng.get_decision(d.id).status == "RUNNING"
+
+
+def test_t06_cli_imports_and_exits_zero(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+
+    from moss.cli import main as cli_main
+
+    eng, did = _running_engine(tmp_path)
+    _write(tmp_path / "fb", "FB-20261127-000001.json", _envelope(did))
+    monkeypatch.setattr(cli_main, "get_engine", lambda: eng)
+
+    result = CliRunner().invoke(cli_main.main, ["feedback-import", str(tmp_path / "fb")])
+
+    assert result.exit_code == 0
+    assert "导入 1" in result.output
+    assert len(eng.get_updates(did)) == 1
+
+
+def test_t06_cli_exits_one_on_unmatched(tmp_path, monkeypatch):
+    from click.testing import CliRunner
+
+    from moss.cli import main as cli_main
+
+    eng, _ = _running_engine(tmp_path)
+    _write(tmp_path / "fb", "FB-20261127-000001.json", _envelope("999999"))
+    monkeypatch.setattr(cli_main, "get_engine", lambda: eng)
+
+    result = CliRunner().invoke(cli_main.main, ["feedback-import", str(tmp_path / "fb")])
+
+    assert result.exit_code == 1
+    assert "999999" in result.output
