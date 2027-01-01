@@ -238,7 +238,7 @@ LLM 出网受档位约束：`ollama` / `vllm` 档缺省 `MOSS_LLM_EGRESS=deny`�
 
 | 命令 | 说明 |
 |------|------|
-| `moss amend <id> --owner-role … --domain …` | 修改决策属性（含岗位/业务域） |
+| `moss amend <id> --owner-role … --domain … --goal --constraint` | 修改决策属性（含岗位 / 业务域 / 目标 / 验收标准 / 约束） |
 | `moss compile` | 编译检查（完备性 + 岗位越权 + 未注册岗位） |
 | `moss checkpoint` | 治理心跳（逾期 / 停滞 / 阻塞检测 + 自动升级） |
 | `moss hermit` | 展示 OWL 本体分类结果（23 个定义类全量） |
@@ -260,6 +260,7 @@ LLM 出网受档位约束：`ollama` / `vllm` 档缺省 `MOSS_LLM_EGRESS=deny`�
 | `moss serve` | 启动 Web 驾驶舱 |
 | `moss backup` · `restore` | 在线一致快照（manifest + sha256）；恢复先校验、拒降级、向前迁移 |
 | `moss doctor` | 一次性体检：数据目录 / 磁盘 / DB / 审计链 / 推理路径 / LLM / 技能 / 收件箱 |
+| `moss export-decisions [--out F]` | 导出 `moss-export@1` 决策契约文件（Assurance Runtime 消费；每条带 `MOSS-DEC-<id>@v<n>`，缺失字段诚实输出空） |
 | `moss onto …` | 本体版本库：validate / build / diff / tag / rollback / conformance——见 [Ontology Repo](#-ontology-repo把本体当代码治理) |
 | `moss reset` · `migrate` | 清空数据 / 从旧 JSON 迁移到 SQLite |
 

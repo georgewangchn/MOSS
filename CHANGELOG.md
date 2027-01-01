@@ -5,6 +5,25 @@
 
 ## [Unreleased]
 
+### Added（M6 决策契约与导出 · 研发方案 P1）
+
+- **决策契约字段**：`Decision` 新增 `goal` / `acceptance_criteria[]` / `evidence_requirements[]` /
+  `constraints[]` / `version`（schema 5→6；旧库自动迁移，旧行 `version=1`、列表为空）。
+  `version` 是**承诺版本**——只在 `title / goal / 三组列表 / owner / deadline` 变更时 +1，
+  `status / progress / risk_level` 等执行态流转不推版本；与 `rev`（乐观并发号，每次落库 +1）
+  互不替代。递增收口在审计钩子：每决策每事务至多一次，同事务内新建的决策出生即 v1；
+  递增本身记入哈希链审计（`field=version` 行）。
+- **`moss export-decisions`**：导出 `moss-export@1` 决策契约文件（Assurance Runtime / MoDou 的
+  消费契约）。无 `--out` 打印 stdout，`--out` 原子落盘；`--id` 可多次、任一不存在退出 1；
+  `--status` 过滤。每条决策带锚点 `MOSS-DEC-<id>@v<n>`，`deadline` 严格 `YYYY-MM-DD`，
+  缺失字段诚实输出 `null` / `[]`。
+- `moss amend` 新增 `--goal`、`--acceptance-criterion` / `--evidence-requirement` / `--constraint`
+  （可多次；给出即整体替换，传空串清空）；`moss show` 显示版本、目标与三组列表。
+- `moss review approve --set` 支持契约字段；list 字段接受 JSON 数组串或单值；无 owner 的文档
+  （没有 assignment）也能把契约字段落到决策。
+- Web `PATCH /api/decisions/{id}` 支持契约字段（`[]` 显式清空，未传的不动）；驾驶舱详情面板
+  显示版本 / 目标 / 三组列表。
+
 ### Added（#39 CI 质量门禁 · 研发方案 P2）
 
 - **质量门禁只在 CI**，不影响运行时与降级矩阵：`ruff check .`（E9/F/B/I；不开 E501 与 UP，
