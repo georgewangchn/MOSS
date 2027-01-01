@@ -2133,7 +2133,8 @@ def review_show(pe_id: str):
 @review.command()
 @click.argument("pe_id")
 @click.option("--set", "overrides", multiple=True, help="覆盖字段 K=V（可多次）：--set owner=张三 --set deadline=2026-12-31")
-def approve(pe_id: str, overrides: tuple):
+@click.option("--merge", "merges", multiple=True, help="认定抽取项就是既有决策（可多次）：--merge \"推进X=260601\"——不新建，字段作为更新落到既有决策")
+def approve(pe_id: str, overrides: tuple, merges: tuple):
     """采纳并入图（写来源标注；确认人取自登录会话）。"""
     from moss import review as _review
     engine = get_engine()
@@ -2144,8 +2145,15 @@ def approve(pe_id: str, overrides: tuple):
         if not k.strip() or not v.strip():
             raise click.UsageError(f"--set 应为 K=V：{s}")
         ov[k.strip()] = v.strip()
+    mg: dict = {}
+    for s in merges:
+        k, _, v = s.partition("=")
+        if not k.strip() or not v.strip():
+            raise click.UsageError(f"--merge 应为 抽取标题=既有决策ID：{s}")
+        mg[k.strip()] = v.strip()
     try:
-        outcome = _review.approve_pending(engine, engine.storage, pe_id, ov, actor, actor_id=actor_id)
+        outcome = _review.approve_pending(engine, engine.storage, pe_id, ov, actor, actor_id=actor_id,
+                                          merges=mg)
     except ValueError as e:
         console.print(f"[red]{e}[/red]")
         sys.exit(1)
@@ -2153,14 +2161,17 @@ def approve(pe_id: str, overrides: tuple):
     for d in outcome["created"]:
         emit_sync("decision_created", {"id": d.id, "title": d.title, "owner": d.owner,
                                        "status": d.status, "confirmed_by": actor})
-    for d in outcome["updated"]:
+    for d in outcome["updated"] + outcome["merged"]:
         emit_sync("decision_updated", {"id": d.id, "title": d.title, "owner": d.owner,
                                        "status": d.status, "confirmed_by": actor})
     console.print(f"[green]✓ {pe_id} 已采纳（确认人 {actor}）[/green] "
                   f"新建 {len(outcome['created'])} · 更新 {len(outcome['updated'])}"
+                  f" · 合并 {len(outcome['merged'])}"
                   + (f" · 覆盖 {outcome['overrides']}" if outcome.get("overrides") else ""))
     for d in outcome["created"]:
         console.print(f"  {d.id} - {d.title}")
+    for d in outcome["merged"]:
+        console.print(f"  [cyan]⇢ 合并到 {d.id} - {d.title}[/cyan]")
 
 
 @review.command()

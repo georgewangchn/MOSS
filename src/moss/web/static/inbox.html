@@ -153,18 +153,19 @@ async function showDetail(id){
   const p=row.parsed||{};
   let h=`<div class="section-st">原文</div><div class="doc-box">${esc((row.doc_text||'').slice(0,1200))}</div>`;
   const OVR=['owner','deadline','owner_role','domain','department','dependency','goal','acceptance_criteria','evidence_requirements','constraints'];
+  // 改写带近似重复：引擎去重看不见（冻结阈值 0.7），由人在此认定「就是既有决策 X」→ 合并为更新而非新建
+  const mergePick=(title,dups)=>(!dups||!dups.length)?'':`<div class="f-field"><label><span class="flag dupe">疑似重复</span></label><select class="merge-pick" data-merge-title="${esc(title||'')}"><option value="">不合并（新建）</option>${dups.map(id=>`<option value="${esc(id)}">合并到既有决策 ${esc(id)}</option>`).join('')}</select></div>`;
   h+=`<div class="section-st">抽取结果（可覆盖字段直接改）</div>`;
   (p.decisions||[]).forEach((d,i)=>{
-    h+=`<div class="item decision"><div class="it-title">决策 · ${esc(d.title||'?')}</div>${d.possible_duplicates&&d.possible_duplicates.length?`<span class="flag dupe">疑似重复 ${d.possible_duplicates.join(',')}</span>`:''}
-      <div class="field-grid">${OVR.map(f=>`<div class="f-field"><label>${f}</label><input data-ov="${f}" value="${esc2(d[f]??'')}"></div>`).join('')}</div></div>`;
+    h+=`<div class="item decision"><div class="it-title">决策 · ${esc(d.title||'?')}</div>
+      <div class="field-grid">${mergePick(d.title,d.possible_duplicates)}${OVR.map(f=>`<div class="f-field"><label>${f}</label><input data-ov="${f}" value="${esc2(d[f]??'')}"></div>`).join('')}</div></div>`;
   });
   (p.assignments||[]).forEach(a=>{
     const flags=[];
     if(a.owner_role)flags.push(`<span class="flag ${a.role_registered?'role-ok':'role-unreg'}">${a.role_registered?'岗位已注册':'岗位未注册'}</span>`);
-    if(a.possible_duplicates&&a.possible_duplicates.length)flags.push(`<span class="flag dupe">疑似重复 ${a.possible_duplicates.join(',')}</span>`);
     h+=`<div class="item assignment"><div class="it-title">分派 · ${esc(a.decision_title||'?')} → ${esc(a.owner||'?')}</div>
       <div style="font-size:10px;color:var(--dim)">岗位 ${esc(a.owner_role||'-')} · 域 ${esc(a.domain||'-')} · 截止 ${esc(a.deadline||'-')}</div>${flags.join('')}
-      <div class="field-grid">${OVR.map(f=>`<div class="f-field"><label>${f}</label><input data-ov="${f}" value="${esc2(a[f]??'')}"></div>`).join('')}</div></div>`;
+      <div class="field-grid">${mergePick(a.decision_title,a.possible_duplicates)}${OVR.map(f=>`<div class="f-field"><label>${f}</label><input data-ov="${f}" value="${esc2(a[f]??'')}"></div>`).join('')}</div></div>`;
   });
   (p.issues||[]).forEach(i=>{
     h+=`<div class="item issue"><div class="it-title">议题 · ${esc(i.title||'?')}</div>
@@ -189,10 +190,12 @@ async function approve(id){
     if(v&&(inp.defaultValue!==v))overrides[inp.dataset.ov]=v;
     else if(v&&!overrides[inp.dataset.ov]){} // 未改不送
   });
-  const r=await fetch(`/api/review/${id}/approve`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({overrides})});
+  const merges={};
+  document.querySelectorAll('#detail select.merge-pick').forEach(sel=>{if(sel.value)merges[sel.dataset.mergeTitle]=sel.value});
+  const r=await fetch(`/api/review/${id}/approve`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({overrides,merges})});
   const j=await r.json();
   if(!r.ok){toast(j.detail||'采纳失败',true);return}
-  toast(`${id} 已采纳（新建 ${j.created.length} · 更新 ${j.updated.length} · 确认人 ${j.actor}）`);
+  toast(`${id} 已采纳（新建 ${j.created.length} · 更新 ${j.updated.length}${j.merged?` · 合并 ${j.merged.length}`:''} · 确认人 ${j.actor}）`);
   current=null;$('detail').innerHTML='<div class="detail-empty">选择左侧条目</div>';loadList();
 }
 

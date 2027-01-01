@@ -19,6 +19,7 @@ from moss.models import (
     as_str_list,
     decision_domain,
     decision_role_unregistered,
+    parse_dt,
 )
 from moss.models import now as _now
 
@@ -218,16 +219,40 @@ def _apply_overrides(parsed: ParsedResult, overrides: dict) -> list[str]:
     return applied
 
 
+def _merge_fields(dec_item: dict, assignment: dict | None) -> dict:
+    """合并落到既有决策的字段：只取非空；title 不覆盖——人已认定是同一决策，既有标题为准。"""
+    src = {**(assignment or {}), **dec_item}
+    fields: dict = {}
+    for k in ("owner", "department", "dependency", "owner_role", "domain", "goal"):
+        if src.get(k):
+            fields[k] = src[k]
+    for k in _LIST_FIELDS:
+        values = as_str_list(src.get(k))
+        if values:
+            fields[k] = values
+    if src.get("deadline"):
+        try:
+            fields["deadline"] = parse_dt(str(src["deadline"]))
+        except (ValueError, TypeError):
+            pass
+    return fields
+
+
 def approve_pending(engine, storage, pe_id: str, overrides: dict | None = None, actor: str = "",
-                    source: str = "cli", actor_id: str | None = None) -> dict:
+                    source: str = "cli", actor_id: str | None = None,
+                    merges: dict[str, str] | None = None) -> dict:
     """采纳并入图（单事务）。
 
     - 应用 overrides 到 ParsedResult → engine.ingest_parsed_result（事务内）
     - 每个新建 / 更新决策写 field_sources：
       覆盖字段 by=human ref=override:<actor>；LLM 字段 by=llm ref=pending:<pe_id>；
       全部带 confirmed_by / confirmed_at
+    - merges：{抽取标题: 既有决策 id}——人认定「这条抽取的就是既有决策」。不新建，抽取带来的
+      非空字段作为更新落到既有决策（承诺字段变了经 M6 钩子推版本），记一条进展，只对实际
+      应用的字段记来源（ref=merge:<pe_id>）。改写带 [0.4,0.7) 的近似重复进不了引擎去重
+      （冻结阈值不动），这是人在确认环的解法。
     - 暂存条目置 approved（同事务，经 tx.conn）
-    返回 engine.ingest_parsed_result 的 outcome（created / updated / edr_needs）。
+    返回 outcome（created / updated / merged / edr_needs / overrides / pending）。
     """
     row = get_pending(storage, pe_id)
     if row is None:
@@ -237,6 +262,18 @@ def approve_pending(engine, storage, pe_id: str, overrides: dict | None = None, 
 
     parsed = ParsedResult.model_validate(row["parsed"])
     applied = _apply_overrides(parsed, dict(overrides or {}))
+    merges = dict(merges or {})
+    merged_items = [d for d in parsed.decisions if d.get("title") in merges]
+    merged_assignments = [a for a in parsed.assignments if a.get("decision_title") in merges]
+    # 两道 fail-loud 都在事务外：目标必须存在，标题必须真在本条抽取里
+    missing_targets = sorted({t for t in merges.values() if engine.get_decision(t) is None})
+    if missing_targets:
+        raise ValueError(f"合并目标不存在：{missing_targets}")
+    unknown_titles = sorted(set(merges) - {d.get("title") for d in merged_items})
+    if unknown_titles:
+        raise ValueError(f"合并标题不在本条抽取里：{unknown_titles}")
+    parsed.decisions = [d for d in parsed.decisions if d not in merged_items]
+    parsed.assignments = [a for a in parsed.assignments if a not in merged_assignments]
 
     # actor = 用户名（decided_by / confirmed_by 可读）；actor_id = 审计主体（M3 D5：user_id）
     with engine.audit_context(actor=actor_id or actor or "system", source=source,
@@ -269,6 +306,30 @@ def approve_pending(engine, storage, pe_id: str, overrides: dict | None = None, 
                     entry["confirmed_at"] = stamp
                 fs[f] = entry
             d.field_sources = fs
+        outcome["merged"] = []
+        for d in merged_items:
+            target = merges[d["title"]]
+            assignment = next((a for a in merged_assignments
+                               if a.get("decision_title") == d["title"]), None)
+            fields = _merge_fields(d, assignment)
+            if fields:
+                engine.update_decision(target, tx=tx, **fields)
+            engine.add_update(target, f"合并：待确认 {pe_id}「{d['title']}」→ 既有决策",
+                              tx=tx, source="review")
+            t = engine.get_decision(target)
+            fs = dict(t.field_sources or {})
+            for f in fields:
+                entry = {
+                    "by": "human" if f in applied else "llm",
+                    "ref": (f"override:{actor}" if f in applied else f"merge:{pe_id}"),
+                    "at": stamp,
+                }
+                if actor:
+                    entry["confirmed_by"] = actor
+                    entry["confirmed_at"] = stamp
+                fs[f] = entry
+            t.field_sources = fs
+            outcome["merged"].append(t)
         upd = tx.conn.execute(
             """UPDATE pending_extractions
                SET status='approved', decided_at=?, decided_by=?
@@ -286,7 +347,14 @@ def approve_pending(engine, storage, pe_id: str, overrides: dict | None = None, 
                                     ensure_ascii=False),
             "reason": f"approved {pe_id}", "actor": actor or "system",
             "source": source, "correlation": pe_id,
-        } for d in outcome["created"] + outcome["updated"]])
+        } for d in outcome["created"] + outcome["updated"]] + [{
+            "entity_type": "decision", "entity_id": t.id, "field": "*",
+            "old_value": None,
+            "new_value": json.dumps({"approved": pe_id, "merged": True,
+                                      "confirmed_by": actor or None}, ensure_ascii=False),
+            "reason": f"merged {pe_id}", "actor": actor or "system",
+            "source": source, "correlation": pe_id,
+        } for t in outcome["merged"]])
         tx.dirty = True
 
     outcome["overrides"] = applied

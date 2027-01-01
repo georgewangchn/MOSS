@@ -454,6 +454,7 @@ def _health_llm() -> str:
 
 class ApproveRequest(BaseModel):
     overrides: dict = {}
+    merges: dict = {}   # {抽取标题: 既有决策 id}——人认定「这条抽取的就是既有决策」
 
 
 class RejectRequest(BaseModel):
@@ -516,7 +517,8 @@ async def review_approve(pe_id: str, req: ApproveRequest, request: Request):
     actor = _require_session_user(request, engine)  # decided_by 只取自会话
     try:
         outcome = _review.approve_pending(engine, engine.storage, pe_id, req.overrides, actor,
-                                          source="web", actor_id=_rbac.current_principal().actor)
+                                           source="web", actor_id=_rbac.current_principal().actor,
+                                           merges=req.merges)
     except ValueError as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     for d in outcome["created"]:
@@ -524,7 +526,7 @@ async def review_approve(pe_id: str, req: ApproveRequest, request: Request):
             "id": d.id, "title": d.title, "owner": d.owner,
             "status": d.status, "confirmed_by": actor,
         })
-    for d in outcome["updated"]:
+    for d in outcome["updated"] + outcome["merged"]:
         await event_bus.emit("decision_updated", {
             "id": d.id, "title": d.title, "owner": d.owner,
             "status": d.status, "confirmed_by": actor,
@@ -532,6 +534,7 @@ async def review_approve(pe_id: str, req: ApproveRequest, request: Request):
     return {"approved": pe_id, "actor": actor,
             "created": [d.id for d in outcome["created"]],
             "updated": [d.id for d in outcome["updated"]],
+            "merged": [d.id for d in outcome["merged"]],
             "overrides": outcome.get("overrides", [])}
 
 
