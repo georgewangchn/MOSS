@@ -5,6 +5,21 @@
 
 ## [Unreleased]
 
+### Fixed（M8 · 真实 LLM 暴露的静默丢决策）
+
+- **抽取静默丢决策**：LLM 常把 `governance_gaps` 写成字符串列表（`["未明确目标"]`），而
+  `ParsedResult` 要求 `List[dict]` → 校验失败 → `Extractor` 捕获后**静默返回空结果**，整份
+  文档的决策全部丢失、用户看不到任何错误。`ParsedResult` 加边界归一：字符串项包成
+  `{"description": s}`、`null` → `[]`——LLM 的 JSON 是不可信输入，边界负责归一而非拒绝
+  （parse, don't validate）。预存缺陷：第 2 轮改动前的提示词下同一文本 3/3 复现。
+  deepseek-flash 30 份语料实测：静默失败 **8 → 0**，决策匹配 **31/50 → 34/50**，
+  title F1 **0.63 → 0.66**（召回 +6，精度 −2）。
+- **评估基线入库**：`docs/eval/2027-01-01-deepseek-flash.md`——首份真实 LLM 的字段级 P / R / F1
+  基线（title 0.66 / owner 0.34 / deadline 0.65 / owner_role 0.43 / domain 0.25）。契约字段
+  「只在明示时抽取」在真实 LLM 上验证通过：5 例定向探针 4/4 显式例精确、零幻觉，agent 与
+  ingest 两条路径一致；对抗例（标题像目标、文中明说未定）目标为空。已知局限：模型改写标题
+  （「X初稿」→「启动X撰写」）使字符重叠度低于 0.7 对齐阈值，记为漏抽 + 多抽。
+
 ### Added（M6 P2 · 契约字段抽取）
 
 - **抽取提示词索取契约字段**：`decisions[]` / `assignments[]` 新增 `goal` / `acceptance_criteria` /
