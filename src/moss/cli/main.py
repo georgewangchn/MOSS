@@ -13,6 +13,7 @@ from rich.text import Text
 from moss import __version__
 from moss.agent_extractor import AgentExtractor
 from moss.compiler import GovernanceCompiler
+from moss.decision_export import build_export, decision_ref, write_export
 from moss.engine import GovernanceEngine
 from moss.extractor import Extractor
 from moss.models import GovernanceGraph, aware
@@ -801,6 +802,10 @@ def meeting():
     "domain_opt",
     help="业务域（org 词汇表标准名或别名，如 财务/GMP生产/电池安全）",
 )
+@click.option("--goal", help="目标（一句话说明做到什么；传空串清空）")
+@click.option("--acceptance-criterion", "acceptance_criteria", multiple=True, help="验收标准（可多次；给出即整体替换，传空串清空）")
+@click.option("--evidence-requirement", "evidence_requirements", multiple=True, help="证据要求（可多次；给出即整体替换，传空串清空）")
+@click.option("--constraint", "constraints", multiple=True, help="约束（可多次；给出即整体替换，传空串清空）")
 def amend(
     decision_id: str,
     owner: Optional[str],
@@ -813,6 +818,10 @@ def amend(
     risk: Optional[str],
     owner_role: Optional[str],
     domain_opt: Optional[str],
+    goal: Optional[str],
+    acceptance_criteria: tuple,
+    evidence_requirements: tuple,
+    constraints: tuple,
 ):
     """Modify decision attributes."""
     engine = get_engine()
@@ -847,6 +856,15 @@ def amend(
         kwargs["owner_role"] = owner_role
     if domain_opt:
         kwargs["domain"] = domain_opt
+    if goal is not None:
+        kwargs["goal"] = goal or None
+    for key, values in (
+        ("acceptance_criteria", acceptance_criteria),
+        ("evidence_requirements", evidence_requirements),
+        ("constraints", constraints),
+    ):
+        if values:
+            kwargs[key] = [v for v in values if v]
 
     if kwargs:
         engine.update_decision(decision_id, **kwargs)
@@ -898,6 +916,33 @@ def show(decision_id: str):
     """View decision details and progress."""
     engine = get_engine()
     _show_decision(engine, decision_id)
+
+
+@main.command(name="export-decisions")
+@click.option("--out", "-o", "out_path", type=click.Path(), help="输出文件路径（缺省打印到 stdout）；写入为原子替换")
+@click.option("--id", "ids", multiple=True, help="只导出指定决策（可多次）；任一不存在则退出 1")
+@click.option(
+    "--status", "-s",
+    type=click.Choice(["OPEN", "BLOCKED", "RUNNING", "DONE"]),
+    help="按状态过滤",
+)
+def export_decisions(out_path: Optional[str], ids: tuple, status: Optional[str]):
+    """导出 moss-export@1 决策契约文件（MoDou 消费端契约）。"""
+    engine = get_engine()
+    if ids:
+        missing = [did for did in ids if engine.get_decision(did) is None]
+        if missing:
+            console.print(f"[red]未找到决策：{', '.join(missing)}[/red]")
+            sys.exit(1)
+        selected = [d for did in ids if (d := engine.get_decision(did)) is not None]
+    else:
+        selected = engine.list_decisions(status=status)
+    export = build_export(selected)
+    if out_path:
+        path = write_export(out_path, export)
+        console.print(f"[green]✓ 导出 {len(export['decisions'])} 条决策 → {path}[/green]")
+    else:
+        click.echo(json.dumps(export, indent=2, ensure_ascii=False))
 
 
 
@@ -1690,6 +1735,16 @@ def _show_decision(engine, decision_id: str):
     table.add_row("Created", decision.created_at.strftime("%Y-%m-%d %H:%M"))
     deadline_str = decision.deadline.strftime("%Y-%m-%d") if decision.deadline else "[yellow]NOT SET[/yellow]"
     table.add_row("Deadline", deadline_str)
+    table.add_row("Version", decision_ref(decision))
+    if decision.goal:
+        table.add_row("Goal", decision.goal)
+    for label, values in (
+        ("Acceptance Criteria", decision.acceptance_criteria),
+        ("Evidence Requirements", decision.evidence_requirements),
+        ("Constraints", decision.constraints),
+    ):
+        if values:
+            table.add_row(label, "\n".join(f"• {v}" for v in values))
     last_up = decision.last_update_at.strftime("%Y-%m-%d %H:%M") if decision.last_update_at else "[yellow]NEVER[/yellow]"
     table.add_row("Last Update", last_up)
 
