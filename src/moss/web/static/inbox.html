@@ -152,7 +152,7 @@ async function showDetail(id){
   $('d-header').textContent=`${id} · ${row.status} · ${row.source} · 技能 ${row.skill||'-'} · 模型 ${row.model||'-'}`;
   const p=row.parsed||{};
   let h=`<div class="section-st">原文</div><div class="doc-box">${esc((row.doc_text||'').slice(0,1200))}</div>`;
-  const OVR=['owner','deadline','owner_role','domain','department','dependency'];
+  const OVR=['owner','deadline','owner_role','domain','department','dependency','goal','acceptance_criteria','evidence_requirements','constraints'];
   h+=`<div class="section-st">抽取结果（可覆盖字段直接改）</div>`;
   (p.decisions||[]).forEach((d,i)=>{
     h+=`<div class="item decision"><div class="it-title">决策 · ${esc(d.title||'?')}</div>
