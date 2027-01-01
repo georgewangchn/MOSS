@@ -84,11 +84,27 @@ class Decision(BaseModel):
     # ── M1 数据完整性增量 ──
     rev: int = 0                                   # 乐观版本号：每次真正落库变更 +1（If-Match/409 用）
     field_sources: Dict[str, dict] = Field(default_factory=dict)  # 字段级来源标注（by/ref/at；M2 确认环写入）
+    # ── M6 决策契约（moss-export@1）──
+    goal: Optional[str] = None
+    acceptance_criteria: List[str] = Field(default_factory=list)
+    evidence_requirements: List[str] = Field(default_factory=list)
+    constraints: List[str] = Field(default_factory=list)
+    version: int = 1                               # 承诺版本：承诺字段变更 +1（≠ rev 并发号，M6 D2）
 
     @computed_field
     @property
     def priority(self) -> PriorityLevel:
         return compute_priority(self)
+
+
+# 承诺字段（M6 D1）：任一变更 → Decision.version +1。刻意不含 status / progress / risk_level /
+# last_update_at（执行态）与 raw_statement / owner_role / domain（来源 / 词汇分类）——状态流转
+# 不得伪装成新决策版本。须 ⊆ engine._AUDIT_FIELDS["decision"]（钩子比对审计快照；T-13 锁）。
+COMMITMENT_FIELDS = (
+    "title", "goal",
+    "acceptance_criteria", "evidence_requirements", "constraints",
+    "owner", "deadline",
+)
 
 
 class Assignment(BaseModel):

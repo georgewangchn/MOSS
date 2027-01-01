@@ -40,7 +40,8 @@ from moss.models import now as _now
 #   3 = M2：users / sessions / pending_extractions
 #   4 = M1 P1：audit_log（字段级审计 + 哈希链）
 #   5 = M3 P1：roles / permissions / role_permissions / user_roles；users.display_name / disabled
-SCHEMA_VERSION = 5
+#   6 = M6：decisions.goal / acceptance_criteria / evidence_requirements / constraints（决策契约）+ version（承诺版本）
+SCHEMA_VERSION = 6
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS decisions (
@@ -62,7 +63,12 @@ CREATE TABLE IF NOT EXISTS decisions (
     last_update_at TEXT,
     raw_statement TEXT DEFAULT '',
     field_sources TEXT DEFAULT '{}',
-    rev INTEGER NOT NULL DEFAULT 0
+    rev INTEGER NOT NULL DEFAULT 0,
+    goal TEXT,
+    acceptance_criteria TEXT DEFAULT '[]',
+    evidence_requirements TEXT DEFAULT '[]',
+    constraints TEXT DEFAULT '[]',
+    version INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS issues (
@@ -197,7 +203,7 @@ class TxScope:
     懒生成——同一事务的全部审计行共享（M1 #18）。
     """
 
-    __slots__ = ("conn", "graph", "dirty", "correlation", "audit_snap")
+    __slots__ = ("conn", "graph", "dirty", "correlation", "audit_snap", "audit_initial")
 
     def __init__(self, conn, graph):
         self.conn = conn
@@ -205,6 +211,7 @@ class TxScope:
         self.dirty = False
         self.correlation = None
         self.audit_snap = None  # Engine 审计钩子：本事务内已审计到的图快照（嵌套写去重）
+        self.audit_initial = None  # M6：事务初始快照（第一次审计写时取，整个事务只取一次；承诺版本递增基线）
 
 
 class Storage:
@@ -252,6 +259,16 @@ class Storage:
             conn.execute("ALTER TABLE decisions ADD COLUMN field_sources TEXT DEFAULT '{}'")
         if "rev" not in cols:
             conn.execute("ALTER TABLE decisions ADD COLUMN rev INTEGER NOT NULL DEFAULT 0")
+        if "goal" not in cols:
+            conn.execute("ALTER TABLE decisions ADD COLUMN goal TEXT")
+        if "acceptance_criteria" not in cols:
+            conn.execute("ALTER TABLE decisions ADD COLUMN acceptance_criteria TEXT DEFAULT '[]'")
+        if "evidence_requirements" not in cols:
+            conn.execute("ALTER TABLE decisions ADD COLUMN evidence_requirements TEXT DEFAULT '[]'")
+        if "constraints" not in cols:
+            conn.execute("ALTER TABLE decisions ADD COLUMN constraints TEXT DEFAULT '[]'")
+        if "version" not in cols:
+            conn.execute("ALTER TABLE decisions ADD COLUMN version INTEGER NOT NULL DEFAULT 1")
         ucols = {row[1] for row in conn.execute("PRAGMA table_info(users)")}
         if "display_name" not in ucols:
             conn.execute("ALTER TABLE users ADD COLUMN display_name TEXT")
@@ -425,7 +442,8 @@ class Storage:
         "title", "source", "issue_id", "owner", "owner_role", "domain",
         "department", "dependency", "depends_on", "created_at", "deadline",
         "status", "progress", "risk_level", "last_update_at", "raw_statement",
-        "field_sources",
+        "field_sources", "goal", "acceptance_criteria", "evidence_requirements",
+        "constraints", "version",
     )
     _ISSUE_COLS = ("title", "description", "severity", "created_at")
     _UPDATE_COLS = ("decision_id", "content", "progress", "risk", "created_at", "source")
@@ -438,6 +456,11 @@ class Storage:
             _iso(d.created_at), _iso(d.deadline), d.status, d.progress,
             d.risk_level, _iso(d.last_update_at), d.raw_statement,
             json.dumps(d.field_sources, ensure_ascii=False),
+            d.goal,
+            json.dumps(d.acceptance_criteria, ensure_ascii=False),
+            json.dumps(d.evidence_requirements, ensure_ascii=False),
+            json.dumps(d.constraints, ensure_ascii=False),
+            d.version,
         )
 
     @classmethod
@@ -649,6 +672,11 @@ class Storage:
             raw_statement=row["raw_statement"] or "",
             field_sources=_parse_json_dict(row["field_sources"]),
             rev=int(row["rev"] or 0),
+            goal=row["goal"],
+            acceptance_criteria=_parse_json_list(row["acceptance_criteria"]),
+            evidence_requirements=_parse_json_list(row["evidence_requirements"]),
+            constraints=_parse_json_list(row["constraints"]),
+            version=int(row["version"] or 1),
         )
 
     @staticmethod
@@ -702,6 +730,11 @@ class Storage:
         d.raw_statement = row["raw_statement"] or ""
         d.field_sources = _parse_json_dict(row["field_sources"])
         d.rev = int(row["rev"] or 0)
+        d.goal = row["goal"]
+        d.acceptance_criteria = _parse_json_list(row["acceptance_criteria"])
+        d.evidence_requirements = _parse_json_list(row["evidence_requirements"])
+        d.constraints = _parse_json_list(row["constraints"])
+        d.version = int(row["version"] or 1)
 
     @staticmethod
     def _sync_issue_obj(i: Issue, row: sqlite3.Row) -> None:
