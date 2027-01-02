@@ -350,8 +350,18 @@ def ingest(text: str, file_path: Optional[str], agent: Optional[bool], skill_nam
 
     content = text
     if file_path:
-        with open(file_path, "r", encoding="utf-8") as f:
-            content = f.read()
+        # 统一经 FileSource：.docx/.pdf 走解析器，文本走编码回退（UTF-8 → GB18030）。
+        # 此前直接 open(encoding="utf-8")，docx 当场 UnicodeDecodeError（演示实测）。
+        from moss.sources.file_source import FileSource
+        try:
+            docs = FileSource(file_path).fetch()
+        except Exception as e:
+            console.print(f"[red]读取文件失败：{e}[/red]")
+            sys.exit(1)
+        if not docs:
+            console.print("[yellow]文件为空或无法提取文本。[/yellow]")
+            sys.exit(1)
+        content = docs[0].content
         console.print(f"[dim]Reading from: {file_path} ({len(content)} chars)[/dim]")
     elif text:
         # Detect if the text argument looks like a local file path
@@ -385,28 +395,30 @@ def ingest(text: str, file_path: Optional[str], agent: Optional[bool], skill_nam
         if active_skill and active_skill.name != "default":
             console.print(f"[dim]Auto-matched skill: {active_skill.name}[/dim]")
 
-    if use_agent:
-        skill_display = f" [skill: {active_skill.name}]" if active_skill and active_skill.name != "default" else ""
-        console.print(f"[bold blue]🤖 Agent Pipeline{skill_display}: {_count_chunks(content)} sections → parallel extract → merge[/bold blue]")
-        extractor = AgentExtractor(skill=active_skill)
-        result = extractor.ingest(content)
-    else:
-        # Build existing context for LLM alignment
-        existing_context = _build_existing_context(engine)
-        skill_display = f" [skill: {active_skill.name}]" if active_skill and active_skill.name != "default" else ""
-        console.print(f"[bold blue]🔍 Extracting governance objects{skill_display}...[/bold blue]")
-        ext = Extractor()
-        try:
-            result = ext.extract(content, existing_context=existing_context, skill=active_skill)
-        except Exception as e:
-            console.print(f"[red]LLM extraction failed: {e}[/red]")
-            console.print("[yellow]Continuing with empty result...[/yellow]")
-            result = None
+    try:
+        if use_agent:
+            skill_display = f" [skill: {active_skill.name}]" if active_skill and active_skill.name != "default" else ""
+            console.print(f"[bold blue]🤖 Agent Pipeline{skill_display}: {_count_chunks(content)} sections → parallel extract → merge[/bold blue]")
+            result = AgentExtractor(skill=active_skill).ingest(content)
+        else:
+            # Build existing context for LLM alignment
+            existing_context = _build_existing_context(engine)
+            skill_display = f" [skill: {active_skill.name}]" if active_skill and active_skill.name != "default" else ""
+            console.print(f"[bold blue]🔍 Extracting governance objects{skill_display}...[/bold blue]")
+            result = Extractor().extract(content, existing_context=existing_context, skill=active_skill)
+    except RuntimeError as e:
+        # 构造期的环境错误（SOCKS 代理 / LLM 客户端）——此前裸 traceback 或「Continuing with
+        # empty result」→「无治理对象」exit 0（静默失败）。崩溃不是「无决策」。
+        from rich.markup import escape
+        console.print(f"[red]抽取器初始化失败：{escape(str(e))}[/red]")
+        sys.exit(1)
 
     if result is not None and result.extract_error:
-        console.print(f"[red]抽取失败：{result.extract_error}[/red]")
-        console.print("[yellow]结果为空是崩溃，不是「无决策」——原文未入待确认队列。[/yellow]")
-        sys.exit(1)
+        if not (result.decisions or result.issues):
+            console.print(f"[red]抽取失败：{result.extract_error}[/red]")
+            console.print("[yellow]结果为空是崩溃，不是「无决策」——原文未入待确认队列。[/yellow]")
+            sys.exit(1)
+        console.print(f"[yellow]部分抽取失败（其余块已保留）：{result.extract_error}[/yellow]")
     if result and (result.decisions or result.issues):
         if not direct:
             # M2 #25 确认环：默认进待确认队列——人不点头，图不变

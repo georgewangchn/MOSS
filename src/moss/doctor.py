@@ -6,6 +6,7 @@
 启动时跑）。
 """
 
+import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -112,6 +113,18 @@ def run_checks() -> list[Check]:
         checks.append(Check("llm", "fail", f"{prof} 档 · {host} · egress={eg} · 出网守卫拒绝：{e}"))
     except Exception as e:
         checks.append(Check("llm", "warn", f"{prof} 档 · {host} · egress={eg} · 探测失败：{e}"))
+
+    # 现场演示卫生（客户现场实测暴露的两类风险）
+    proxies = [k for k in ("http_proxy", "https_proxy", "all_proxy",
+                           "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY") if os.environ.get(k)]
+    if proxies:
+        checks.append(Check("demo_hygiene", "warn",
+                            f"检测到代理环境变量 {proxies}——代理可能剥离 Authorization 头（实测 401）"
+                            f"或要求 socksio；LLM 不可达时先 unset 再试"))
+    if getattr(cfg.app, "host", "") in ("0.0.0.0", "::") and not os.environ.get("MOSS_API_TOKEN"):
+        checks.append(Check("demo_hygiene", "warn",
+                            "moss serve 绑定 0.0.0.0 且未设 MOSS_API_TOKEN——同一局域网任何人可读写；"
+                            "客户现场务必设置令牌"))
 
     # 技能与待确认
     try:

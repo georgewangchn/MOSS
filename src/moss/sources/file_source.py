@@ -43,7 +43,15 @@ class FileSource(BaseSource):
         )]
 
     def _read_text(self) -> str:
-        return self.path.read_text(encoding="utf-8", errors="replace")
+        """UTF-8 严格 → GB18030 严格 → UTF-8 替换。国内企业文档 GBK 常见，直接 replace 会把
+        中文变成乱码静默喂给模型（演示实测）。"""
+        raw = self.path.read_bytes()
+        for enc in ("utf-8", "gb18030"):
+            try:
+                return raw.decode(enc)
+            except UnicodeDecodeError:
+                continue
+        return raw.decode("utf-8", errors="replace")
 
     def _read_docx(self) -> str:
         """Extract text from .docx using python-docx."""

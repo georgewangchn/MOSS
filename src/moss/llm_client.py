@@ -89,7 +89,16 @@ class LLMClient:
         self.api_key = api_key or cfg.llm.api_key
         self.model = model or cfg.llm.model
         self.timeout = timeout
-        self._client = httpx.Client(timeout=timeout)
+        try:
+            self._client = httpx.Client(timeout=timeout)
+        except (ImportError, ValueError) as e:    # socksio 缺失 / 不支持的代理 scheme
+            # 客户内网常见 all_proxy=socks:// 且未装 socksio——裸 ImportError 会让 moss ingest
+            # 当场 traceback（演示实测）。转成可读错误，交给调用方走 extract_error。
+            raise RuntimeError(
+                f"LLM HTTP 客户端初始化失败：{e}。"
+                f"设了 SOCKS 代理（all_proxy/https_proxy=socks://）时需 pip install 'httpx[socks]'，"
+                f"或在运行前 unset 代理环境变量。") from None
+        self.last_finish_reason: str | None = None
 
     def chat(self, messages: list[dict], temperature: float = 0.1,
              max_tokens: int = 4096) -> str:
@@ -115,17 +124,27 @@ class LLMClient:
 
         response.raise_for_status()
         data = response.json()
-        content = data["choices"][0]["message"]["content"]
-        return content
+        choice = data["choices"][0]
+        self.last_finish_reason = choice.get("finish_reason")
+        self._last_content = choice["message"]["content"]
+        return self._last_content
 
     def chat_json(self, messages: list[dict], temperature: float = 0.1,
                   max_tokens: int = 4096) -> dict:
         """Send chat messages and parse JSON from response.
 
         Strips markdown code fences and trailing commas before parsing.
+
+        Raises RuntimeError when the model stopped on max_tokens (finish_reason=
+        "length"): the JSON is necessarily truncated, and parsing it would
+        silently yield nothing (演示实测：60 条决策的纪要 → 0 条).
         """
-        raw = self.chat(messages, temperature, max_tokens)
-        return self._parse_json(raw)
+        self.chat(messages, temperature, max_tokens)
+        if self.last_finish_reason == "length":
+            raise RuntimeError(
+                f"LLM 输出被截断（finish_reason=length，max_tokens={max_tokens}）：文档过长，"
+                f"请分段摄入（moss ingest 已自动分块；仍失败请缩短文档）")
+        return self._parse_json(self._last_content)
 
     @staticmethod
     def _parse_json(raw: str) -> dict:
