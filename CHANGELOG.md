@@ -5,6 +5,14 @@
 
 ## [Unreleased]
 
+### Fixed（M13 · 赋值即校验——万步回环模拟暴露的类型腐坏）
+
+- **`Decision` 开 `validate_assignment`**：`update_decision(deadline="…")` 经 `setattr` 可把 str 塞进
+  `datetime` 字段，pydantic 默认不校验赋值——类型腐坏在治理图里潜伏到持久化才在离因果很远的
+  地方崩（`'str' object has no attribute 'isoformat'`），且事务回滚不恢复内存图（版本先 +1 再被刷回）。
+  模型就是类型边界：现在合法日期**字符串被正确强制转换**，垃圾值就地拒绝。全套 217 passed——
+  没有任何既有路径依赖宽松赋值。万步回环模拟修后 10000 步六不变量零违反。
+
 ### Added（M12 · LLM 对齐即合并建议——万场景模拟的决定性发现）
 
 - **疑似重复 = 标题改写带 ∪ 抽取时 LLM 的 `candidate_matches` 对齐**。叙事重提实验（30 个小说 /

@@ -2,7 +2,7 @@ import sys
 from datetime import datetime
 from typing import Any, Callable, Dict, List, Literal, Optional, cast
 
-from pydantic import BaseModel, Field, computed_field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator
 
 DecisionStatus = Literal["OPEN", "BLOCKED", "RUNNING", "DONE"]
 RiskLevel = Literal["LOW", "MEDIUM", "HIGH"]
@@ -64,6 +64,11 @@ class Update(BaseModel):
 
 
 class Decision(BaseModel):
+    # 赋值即校验：模型是类型边界。此前 setattr 可把 str 塞进 datetime 字段，腐坏在图里潜伏到
+    # 持久化才崩（AttributeError: 'str' object has no attribute 'isoformat'），且事务回滚不恢复
+    # 内存图——万步回环模拟暴露。就地拒绝，错误落在因果处。
+    model_config = ConfigDict(validate_assignment=True)
+
     id: str
     title: str
     source: str = "ingest"

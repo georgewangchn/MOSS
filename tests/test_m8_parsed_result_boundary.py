@@ -109,3 +109,16 @@ def test_t07_eval_reports_extract_error_per_doc(tmp_path, monkeypatch):
     report = ev.run_eval(tmp_path, write_report=False)
 
     assert report["per_doc"][0]["_error"] == "boom"
+
+
+def test_t09_decision_rejects_type_corrupting_assignment_at_the_boundary(tmp_path):
+    """万步回环模拟暴露：update_decision(deadline="上线") 经 setattr 把 str 塞进 datetime 字段，
+    pydantic 默认不校验赋值——腐坏在图里潜伏到持久化才崩（AttributeError: 'str' has no attribute
+    'isoformat'），且事务回滚不恢复内存图。模型是类型边界，必须就地拒绝。"""
+    eng = GovernanceEngine(Storage(str(tmp_path)))
+    d = eng.create_decision(title="T")
+    with eng.transaction() as tx:
+        eng.update_decision(d.id, deadline="2026-12-31", tx=tx)   # str，不是 datetime
+        tx.dirty = True
+    x = eng.get_decision(d.id)
+    assert not isinstance(x.deadline, str), "str 混进 datetime 字段，图已腐坏"
