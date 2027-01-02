@@ -5,6 +5,20 @@
 
 ## [Unreleased]
 
+### Fixed（M14 · 演示就绪——客户现场条件下五条路径缺陷，本机实测暴露）
+
+- **超长文档静默归零**：60 条决策的纪要一次发送，模型输出撞 `max_tokens=4096` 被截断
+  （`finish_reason=length`），JSON 解析失败后报「无治理对象」、退出 0。现在**自适应分块**：
+  块被截断就对半再试直到放得下；某块仍失败则响亮报出、其余块保留。实测 60 条一条不少。
+- **docx / pdf 上传当场崩**：CLI 直接 `open(encoding="utf-8")` 读二进制。改走既有的 `FileSource`
+  （解析器），文本走编码回退 UTF-8 → GB18030（此前 `errors="replace"` 把 GBK 中文变乱码静默喂模型）。
+- **SOCKS 代理环境裸 traceback**：`httpx.Client()` 对 `socks://` 抛 ImportError / ValueError。
+  转成可读错误（指出 socksio / unset 代理），`moss ingest` 退出 1；同时删掉「Continuing with
+  empty result → 无治理对象」这条静默路径。
+- `moss doctor` 加**演示卫生**两项：检测到代理环境变量（可能剥离鉴权头）；`serve` 绑定 0.0.0.0
+  且未设 `MOSS_API_TOKEN`（局域网任何人可读写）。
+- 配套：`MoDou/docs/三Runtime_现场演示手册.md`（预检 / 十分钟叙事 / 接招表 / 问答卡 / 不夸大清单）。
+
 ### Fixed（M13 · 赋值即校验——万步回环模拟暴露的类型腐坏）
 
 - **`Decision` 开 `validate_assignment`**：`update_decision(deadline="…")` 经 `setattr` 可把 str 塞进
