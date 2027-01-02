@@ -496,17 +496,23 @@ def review_detail(pe_id: str, request: Request):
         role = item.get("owner_role")
         item["role_registered"] = (not decision_role_unregistered(
             Decision(id="probe", title="probe", owner_role=role))) if role else None
-        item["possible_duplicates"] = _near_duplicates(engine, item.get("decision_title"))
+        item["possible_duplicates"] = _near_duplicates(engine, item.get("decision_title"), parsed)
     for item in (parsed.get("decisions") or []):
-        item["possible_duplicates"] = _near_duplicates(engine, item.get("title"))
+        item["possible_duplicates"] = _near_duplicates(engine, item.get("title"), parsed)
     return row
 
 
-def _near_duplicates(engine, title) -> list[str]:
-    """改写带 [0.4, 0.7)：同一决策换个说法——低于引擎去重阈值，入图会成重复；只标记给人看。"""
+def _near_duplicates(engine, title, parsed) -> list[str]:
+    """疑似重复 = 标题改写带 [0.4, 0.7) ∪ 抽取时 LLM 的 candidate_matches 对齐（后者能覆盖
+    标题分接近 0 的重提）。只标记给人看，由人决定合并还是新建。"""
+    from moss import review as _review
     title = str(title or "")
-    return [d.id for d in engine.graph.decisions.values()
-            if title and 0.4 <= engine._title_match_score(title, d.title) < 0.7]
+    ids = {d.id for d in engine.graph.decisions.values()
+           if title and 0.4 <= engine._title_match_score(title, d.title) < 0.7}
+    for i in _review.aligned_existing_ids(parsed, title):
+        if engine.get_decision(i) is not None:
+            ids.add(i)
+    return sorted(ids)
 
 
 @app.post("/api/review/{pe_id}/approve")

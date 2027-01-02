@@ -219,6 +219,22 @@ def _apply_overrides(parsed: ParsedResult, overrides: dict) -> list[str]:
     return applied
 
 
+def aligned_existing_ids(parsed: "ParsedResult | dict", title: str,
+                         relations: tuple[str, ...] = ("update", "related")) -> list[str]:
+    """抽取时 LLM 自己给出的对齐：该抽取项就是哪些既有决策的重提 / 相关项。
+
+    万场景模拟的决定性发现：换说法的重提按标题分去重只命中 8/26，LLM 的 candidate_matches
+    对齐 26/26（含标题分 0.00 的对）。引擎只把它用于 issue→decision 链接、决策去重仍看标题分
+    （冻结层不动）；确认环把它变成合并建议，「update」重提不进批量采纳。"""
+    title = (title or "").strip()
+    if not title:
+        return []
+    matches = parsed.candidate_matches if isinstance(parsed, ParsedResult) else (parsed or {}).get("candidate_matches")
+    return [str(cm["existing_id"]) for cm in (matches or [])
+            if isinstance(cm, dict) and cm.get("extracted_title") == title
+            and cm.get("relation") in relations and cm.get("existing_id")]
+
+
 def _merge_fields(dec_item: dict, assignment: dict | None) -> dict:
     """合并落到既有决策的字段：只取非空；title 不覆盖——人已认定是同一决策，既有标题为准。"""
     src = {**(assignment or {}), **dec_item}
@@ -396,6 +412,11 @@ def batch_candidates(engine, storage, min_confidence: float = 0.8) -> list[dict]
                 engine._title_match_score(title, d.title) >= NEAR_DUPLICATE_SCORE
                 for d in engine.graph.decisions.values()
             ):
+                ok = False
+                break
+            # LLM 自己说是某既有决策的重提：不得批量当新建采纳
+            if any(engine.get_decision(i) is not None
+                   for i in aligned_existing_ids(parsed, title, relations=("update",))):
                 ok = False
                 break
         if not ok:
